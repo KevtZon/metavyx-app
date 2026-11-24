@@ -6,6 +6,7 @@ const S = require('./security'), { open, addUser } = require('./db'), { makeMail
 const L = require('./legal'), F = require('./forms'), { slaState } = require('./dates');
 const SG = require('./sintomas');
 const PRO = ['equipo', 'asesor'];           // profesionales: Doctora (equipo) y Entrenador (asesor)
+const GZ = new Map(); // caché de estáticos comprimidos
 const TEAMR = ['equipo', 'asesor', 'admin']; // quienes pueden entrar a la zona del equipo
 const MED = ['equipo'];  // la Doctora: seguimiento clínico, alertas y notas
 const ADM = ['admin'];   // Administrativa: pagos, descuentos, ajustes, actividad, respaldos y cuentas
@@ -798,6 +799,14 @@ function createApp(o = {}) {
       const f = path.normalize(path.join(pub, p === '/' ? 'inicio.html' : (p === '/app' || p === '/equipo') ? 'index.html' : p === '/instalar' ? 'instalar.html' : p));
       if (!f.startsWith(pub + path.sep) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end('No encontrado'); }
       const hd = { 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream' }; if (p === '/sw.js') { hd['Cache-Control'] = 'no-cache'; hd['Service-Worker-Allowed'] = '/'; } if (p === '/app' || p === '/equipo') hd['X-Robots-Tag'] = 'noindex, nofollow';
+      // Estáticos: ETag + compresión gzip (en memoria) para texto; así la app pesa ~4 veces menos y carga rápido en datos móviles
+      const st = fs.statSync(f), ext = path.extname(f), tag = `"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
+      hd.ETag = tag; if (p !== '/sw.js') hd['Cache-Control'] = ['.png', '.jpg', '.svg', '.ico', '.woff2'].includes(ext) ? 'public, max-age=86400' : 'no-cache';
+      if (req.headers['if-none-match'] === tag) { res.writeHead(304, hd); return res.end(); }
+      if (['.js', '.css', '.html', '.svg', '.json', '.webmanifest'].includes(ext) && /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))) {
+        const k = f + tag; let z = GZ.get(k); if (!z) { if (GZ.size > 60) GZ.clear(); z = require('zlib').gzipSync(fs.readFileSync(f), { level: 9 }); GZ.set(k, z); }
+        hd['Content-Encoding'] = 'gzip'; hd['Vary'] = 'Accept-Encoding'; hd['Content-Length'] = z.length; res.writeHead(200, hd); return res.end(z);
+      }
       res.writeHead(200, hd); fs.createReadStream(f).pipe(res);
     } catch (e) {
       if (e.code === 413 || e.code === 400) return json(res, e.code, { error: 'Solicitud no válida' });
