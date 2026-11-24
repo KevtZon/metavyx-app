@@ -43,7 +43,7 @@ test('paciente: 5 intentos fallidos invalidan el código', async () => {
 
 test('equipo: contraseña + verificación en dos pasos + cambio obligatorio', async () => {
   const a = await boot();
-  const u = await addUser(a.db, { role: 'equipo', email: 'saray@metavyx.co', name: 'Saray' });
+  const u = await addUser(a.db, { role: 'admin', email: 'saray@metavyx.co', name: 'Saray' });
   const l = await a.call('POST', '/api/auth/team/login', { email: 'saray@metavyx.co', password: u.tempPassword });
   assert.equal(l.status, 200); assert.equal(l.d.setup, true); assert.ok(l.d.secret);
   assert.equal((await a.call('POST', '/api/auth/team/totp', { pending: l.d.pending, code: '123456' })).status, 401);

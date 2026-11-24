@@ -28,6 +28,7 @@ async function staff(a, role = 'equipo', email = 'saray@metavyx.co') {
   const l = await a.call('POST', '/api/auth/team/login', { email, password: pw });
   return (await a.call('POST', '/api/auth/team/totp', { pending: l.d.pending, code: S.totp(l.d.secret) })).cookie;
 }
+async function adm(a) { return a._adm ||= await staff(a, 'admin', 'adm@metavyx.co'); }
 async function ent(a) { return a._ent ||= await staff(a, 'asesor', 'coach-auto@metavyx.co'); } // el plan del Personal Coach solo lo guarda el entrenador
 const ok = async (a, c, step, data, accept) => a.call('POST', '/api/onboarding/save', { step, data, accept }, c);
 
@@ -37,8 +38,8 @@ async function activate(a, c, t, name) {
   await a.call('POST', `/api/patients/${id}/plan`, { kind: 'medico', data: { foco: 'Adherencia', prot: '90 g', ctrl: 'Peso', obj: 'Bajar 1 kg' } }, t);
   await a.call('POST', `/api/patients/${id}/plan`, { kind: 'coach', data: { texto: 'Caminar 30 min' } }, await ent(a));
   const pay = await a.call('POST', '/api/pay', {}, c); assert.equal(pay.status, 200);
-  const pid = (await a.call('GET', '/api/payments', null, t)).d.payments.find(x => x.status === 'pendiente').id;
-  assert.equal((await a.call('POST', `/api/payments/${pid}/approve`, {}, t)).d.activated, true);
+  const pid = (await a.call('GET', '/api/payments', null, await adm(a))).d.payments.find(x => x.status === 'pendiente').id;
+  assert.equal((await a.call('POST', `/api/payments/${pid}/approve`, {}, await adm(a))).d.activated, true);
   return id;
 }
 
@@ -98,7 +99,7 @@ test('equipo: ve los ingresos, ambos roles tienen acceso y el paciente no', asyn
   assert.equal(det.d.data.peso, 90); assert.equal(det.d.consents.length, 4);
   const lim = await a.call('GET', '/api/patients/' + id, null, co); // el entrenador ve lo que necesita para entrenar, sin clínica ni pagos
   assert.equal(lim.d.limited, true); assert.equal(lim.d.data.peso, 90); assert.equal(lim.d.data.doc, undefined); assert.equal(lim.d.consents.length, 0); assert.equal(lim.d.payments.length, 0); assert.equal(lim.d.notes.length, 0);
-  assert.ok((await a.call('GET', '/api/audit', null, eq)).d.events.some(e => e.action === 'patient_viewed'), 'queda registro de quién abrió la ficha');
+  assert.ok((await a.call('GET', '/api/audit', null, await adm(a))).d.events.some(e => e.action === 'patient_viewed'), 'queda registro de quién abrió la ficha');
   assert.equal((await a.call('GET', '/api/patients/99999', null, eq)).status, 404);
   a.close();
 });
@@ -109,8 +110,8 @@ test('configuración: tarifa editable y NO pública (solo la ve el paciente al p
   assert.equal(pub.d.cfg.tarifa, undefined, 'la tarifa no es pública'); assert.doesNotMatch(JSON.stringify(pub.d), /600\.000|600000/); assert.match(pub.d.docs.terminos.html, /canales de atención/);
   assert.equal((await a.call('GET', '/api/mypay', null, await (async () => { const cc = await patient(a, 'v@ejemplo.com'); await complete(a, cc); return cc; })())).d.cfg.tarifa, 600000, 'el paciente sí ve la tarifa al pagar');
   assert.equal((await a.call('POST', '/api/settings', { tarifa: 700000, correo: 'metavyxcol@gmail.com', canales: [], cuenta: {} }, c)).status, 403);
-  assert.equal((await a.call('POST', '/api/settings', { tarifa: 5, correo: 'metavyxcol@gmail.com', canales: [{ nom: 'A', num: '3166673412', disp: true }], cuenta: { banco: 'B', numero: '1', titular: 'T' } }, t)).status, 400);
-  const r = await a.call('POST', '/api/settings', { tarifa: 650000, correo: 'metavyxcol@gmail.com', canales: [{ nom: 'Asesor 1', num: '316 667 3412', disp: true }, { nom: 'Asesor 2', num: '3102133179', disp: false }], cuenta: { banco: 'Bancolombia', tipo: 'Ahorros', numero: '72607328511', titular: 'Alvaro Monsalve' } }, t);
+  assert.equal((await a.call('POST', '/api/settings', { tarifa: 5, correo: 'metavyxcol@gmail.com', canales: [{ nom: 'A', num: '3166673412', disp: true }], cuenta: { banco: 'B', numero: '1', titular: 'T' } }, await adm(a))).status, 400);
+  const r = await a.call('POST', '/api/settings', { tarifa: 650000, correo: 'metavyxcol@gmail.com', canales: [{ nom: 'Asesor 1', num: '316 667 3412', disp: true }, { nom: 'Asesor 2', num: '3102133179', disp: false }], cuenta: { banco: 'Bancolombia', tipo: 'Ahorros', numero: '72607328511', titular: 'Alvaro Monsalve' } }, await adm(a));
   assert.equal(r.status, 200);
   const pub2 = await a.call('GET', '/api/legal');
   assert.doesNotMatch(JSON.stringify(pub2.d), /650\.000|650000/); assert.equal(pub2.d.cfg.canales.length, 1);
@@ -139,7 +140,7 @@ test('plan: el equipo escribe, cada guardado es una versión y el paciente lo ve
   const h = await a.call('GET', `/api/patients/${id}/plan-history?kind=medico`, null, t);
   assert.equal(h.d.versions.length, 2); assert.equal(h.d.versions[0].data.foco, 'Hidratación'); assert.equal(h.d.versions[1].data.foco, 'Adherencia');
   assert.equal((await a.call('GET', '/api/myplan', null, c)).d.locked, true, 'sin pago activo el paciente no ve el plan');
-  await a.call('POST', '/api/pay', {}, c); const pid = (await a.call('GET', '/api/payments', null, t)).d.payments[0].id; await a.call('POST', `/api/payments/${pid}/approve`, {}, t);
+  await a.call('POST', '/api/pay', {}, c); const pid = (await a.call('GET', '/api/payments', null, await adm(a))).d.payments[0].id; await a.call('POST', `/api/payments/${pid}/approve`, {}, await adm(a));
   const mine = await a.call('GET', '/api/myplan', null, c);
   assert.equal(mine.d.medico.data.foco, 'Hidratación'); assert.equal(mine.d.coach.data.texto, 'Caminar 30 min, 3 veces');
   assert.equal((await a.call('GET', `/api/patients/${id}`, null, t)).d.plans.coach.by, 'coach-auto@metavyx.co');
@@ -207,12 +208,12 @@ test('pago manual del equipo: aprueba, activa con los planes y deja nota', async
   const a = await boot(), c = await patient(a, 'pm@ejemplo.com'), t = await staff(a); await complete(a, c, 'Mara');
   const id = a.db.prepare("select id from users where email='pm@ejemplo.com'").get().id;
   assert.equal((await a.call('POST', '/api/payments/manual', { patient_id: id, months: 1, note: 'Transferencia' }, c)).status, 403);
-  assert.equal((await a.call('POST', '/api/payments/manual', { patient_id: id, months: 1 }, t)).status, 400, 'nota obligatoria');
-  const r = await a.call('POST', '/api/payments/manual', { patient_id: id, months: 2, note: 'Transferencia Bancolombia 17/10' }, t);
+  assert.equal((await a.call('POST', '/api/payments/manual', { patient_id: id, months: 1 }, await adm(a))).status, 400, 'nota obligatoria');
+  const r = await a.call('POST', '/api/payments/manual', { patient_id: id, months: 2, note: 'Transferencia Bancolombia 17/10' }, await adm(a));
   assert.equal(r.status, 200); assert.equal(r.d.months, 2); assert.equal(r.d.activated, false, 'faltan los planes');
-  const l = await a.call('GET', '/api/payments', null, t);
+  const l = await a.call('GET', '/api/payments', null, await adm(a));
   const pay = l.d.payments.find(x => x.origin === 'equipo'); assert.ok(pay); assert.equal(pay.status, 'aprobado'); assert.match(pay.note, /Bancolombia/);
-  assert.equal((await a.call('POST', '/api/payments/manual', { patient_id: id, months: 1, note: 'otra vez' }, t)).status, 400, 'ya tiene pago pendiente de activar');
+  assert.equal((await a.call('POST', '/api/payments/manual', { patient_id: id, months: 1, note: 'otra vez' }, await adm(a))).status, 400, 'ya tiene pago pendiente de activar');
   a.close();
 });
 
@@ -300,12 +301,12 @@ test('pagos: transferencia, aprobación, activación automática de 30 días y r
   assert.equal((await a.call('POST', '/api/pay', {}, c)).status, 400, 'ya hay un pago pendiente');
   assert.equal((await a.call('GET', '/api/mypay', null, c)).d.status.state, 'pendiente');
   assert.ok(a.mail.outbox.some(m => /transferencia por aprobar/.test(m.subject)), 'aviso al equipo');
-  let list = (await a.call('GET', '/api/payments', null, t)).d;
+  let list = (await a.call('GET', '/api/payments', null, await adm(a))).d;
   assert.equal(list.pending, 1); assert.equal(list.payments[0].file.name, 'comprobante.pdf'); assert.equal(list.payments[0].amount, 600000);
   const pid = list.payments[0].id;
   // aprobar sin planes: queda "en preparación", no se activa y se avisa al equipo
-  const ap = await a.call('POST', `/api/payments/${pid}/approve`, {}, t); assert.equal(ap.d.activated, false);
-  assert.equal((await a.call('POST', `/api/payments/${pid}/approve`, {}, t)).status, 404, 'no se aprueba dos veces');
+  const ap = await a.call('POST', `/api/payments/${pid}/approve`, {}, await adm(a)); assert.equal(ap.d.activated, false);
+  assert.equal((await a.call('POST', `/api/payments/${pid}/approve`, {}, await adm(a))).status, 404, 'no se aprueba dos veces');
   assert.equal((await a.call('GET', '/api/mypay', null, c)).d.status.state, 'preparacion');
   assert.ok((await a.call('GET', '/api/alerts', null, t)).d.alerts.some(x => x.kind === 'plan_pendiente'));
   // el plan de la médica solo no activa; con el del coach se activa solo
@@ -325,13 +326,13 @@ test('pagos: transferencia, aprobación, activación automática de 30 días y r
   await a.runReminders(); assert.ok(a.mail.outbox.some(m => /por vencer/.test(m.subject)), 'aviso de vencimiento');
   const n0 = a.mail.outbox.length; await a.runReminders(); assert.equal(a.mail.outbox.length, n0, 'el aviso no se repite');
   assert.equal((await a.call('POST', '/api/pay', {}, c)).status, 200);
-  const p2 = (await a.call('GET', '/api/payments', null, t)).d.payments.find(x => x.status === 'pendiente');
+  const p2 = (await a.call('GET', '/api/payments', null, await adm(a))).d.payments.find(x => x.status === 'pendiente');
   assert.equal(p2.level, 2);
-  assert.equal((await a.call('POST', `/api/payments/${p2.id}/reject`, { reason: 'No llegó el dinero' }, t)).status, 200);
+  assert.equal((await a.call('POST', `/api/payments/${p2.id}/reject`, { reason: 'No llegó el dinero' }, await adm(a))).status, 200);
   assert.ok(a.mail.outbox.some(m => /No pudimos confirmar/.test(m.subject) && /No llegó el dinero/.test(m.text)));
   await a.call('POST', '/api/pay', {}, c);
-  const p3 = (await a.call('GET', '/api/payments', null, t)).d.payments.find(x => x.status === 'pendiente');
-  assert.equal((await a.call('POST', `/api/payments/${p3.id}/approve`, {}, t)).d.activated, true, 'la renovación activa sola');
+  const p3 = (await a.call('GET', '/api/payments', null, await adm(a))).d.payments.find(x => x.status === 'pendiente');
+  assert.equal((await a.call('POST', `/api/payments/${p3.id}/approve`, {}, await adm(a))).d.activated, true, 'la renovación activa sola');
   const per2 = a.db.prepare('select * from periods order by id').all(); assert.equal(per2.length, 2);
   assert.equal(per2[1].start_at, per2[0].end_at, 'el nuevo mes empieza cuando termina el anterior');
   assert.equal((await a.call('GET', '/api/mypay', null, c)).d.status.level, 1, 'aún está en el primer mes');
@@ -351,8 +352,8 @@ test('pagos: transferencia, aprobación, activación automática de 30 días y r
 
 test('retracto: si pidió devolución antes de activarse, no se activa y se devuelve', async () => {
   const a = await boot(), c = await patient(a, 'rt@ejemplo.com'), t = await staff(a); await complete(a, c);
-  await a.call('POST', '/api/pay', {}, c); const pid = (await a.call('GET', '/api/payments', null, t)).d.payments[0].id;
-  await a.call('POST', `/api/payments/${pid}/approve`, {}, t);
+  await a.call('POST', '/api/pay', {}, c); const pid = (await a.call('GET', '/api/payments', null, await adm(a))).d.payments[0].id;
+  await a.call('POST', `/api/payments/${pid}/approve`, {}, await adm(a));
   assert.equal((await a.call('POST', '/api/pay/refund', { id: 999 }, c)).status, 404);
   assert.equal((await a.call('POST', '/api/pay/refund', { id: pid }, c)).status, 200);
   const al = (await a.call('GET', '/api/alerts', null, t)).d.alerts.filter(x => x.kind === 'reembolso'); assert.equal(al.length, 1); assert.match(al[0].text, /100 %/);
@@ -363,7 +364,7 @@ test('retracto: si pidió devolución antes de activarse, no se activa y se devu
   assert.equal((await a.call('GET', '/api/mypay', null, c)).d.status.state, 'reembolso');
   assert.equal((await a.call('POST', '/api/pay', {}, c)).status, 400, 'devolución en trámite');
   assert.equal((await a.call('POST', `/api/payments/${pid}/refunded`, {}, c)).status, 403);
-  assert.equal((await a.call('POST', `/api/payments/${pid}/refunded`, {}, t)).status, 200);
+  assert.equal((await a.call('POST', `/api/payments/${pid}/refunded`, {}, await adm(a))).status, 200);
   assert.ok(a.mail.outbox.some(m => /Devolución realizada/.test(m.subject)));
   const mp = (await a.call('GET', '/api/mypay', null, c)).d; assert.equal(mp.status.state, 'sin_pago'); assert.equal(mp.can_pay, true);
   a.close();
@@ -371,11 +372,11 @@ test('retracto: si pidió devolución antes de activarse, no se activa y se devu
 
 test('plazo de preparación: alertas y avisos si el plan no se activa a tiempo', async () => {
   const a = await boot(), c = await patient(a, 'sl@ejemplo.com'), t = await staff(a); await complete(a, c);
-  await a.call('POST', '/api/pay', {}, c); const pid = (await a.call('GET', '/api/payments', null, t)).d.payments[0].id;
-  await a.call('POST', `/api/payments/${pid}/approve`, {}, t);
+  await a.call('POST', '/api/pay', {}, c); const pid = (await a.call('GET', '/api/payments', null, await adm(a))).d.payments[0].id;
+  await a.call('POST', `/api/payments/${pid}/approve`, {}, await adm(a));
   let mp = (await a.call('GET', '/api/mypay', null, c)).d.status; assert.equal(mp.sla.state, 'ok'); assert.ok(mp.sla.deadline > Date.now());
   const n0 = a.mail.outbox.length; await a.runReminders(); assert.equal(a.mail.outbox.length, n0, 'dentro del plazo no se avisa');
-  assert.equal((await a.call('GET', '/api/payments', null, t)).d.payments[0].sla.state, 'ok');
+  assert.equal((await a.call('GET', '/api/payments', null, await adm(a))).d.payments[0].sla.state, 'ok');
   // 30 días después: el plazo venció
   a.db.prepare('update payments set decided_at=? where id=?').run(Date.now() - 30 * 864e5, pid);
   await a.runReminders();
@@ -384,19 +385,19 @@ test('plazo de preparación: alertas y avisos si el plan no se activa a tiempo',
   assert.ok(a.mail.outbox.some(m => /URGENTE/.test(m.subject)), 'correo al equipo');
   assert.ok(a.mail.outbox.some(m => /Estamos retrasados/.test(m.subject) && m.to === 'sl@ejemplo.com'), 'se informa al paciente');
   const n1 = a.mail.outbox.length; await a.runReminders(); assert.equal(a.mail.outbox.length, n1, 'no se repite'); assert.equal((await a.call('GET', '/api/alerts', null, t)).d.alerts.filter(x => x.kind === 'plazo').length, 1);
-  assert.equal((await a.call('GET', '/api/payments', null, t)).d.payments[0].sla.state, 'vencido');
+  assert.equal((await a.call('GET', '/api/payments', null, await adm(a))).d.payments[0].sla.state, 'vencido');
   // al guardar los planes se activa y la alerta de plazo se cierra
   const id = (await a.call('GET', '/api/patients', null, t)).d.patients[0].id;
   await a.call('POST', `/api/patients/${id}/plan`, { kind: 'medico', data: { foco: 'x' } }, t);
   assert.equal((await a.call('POST', `/api/patients/${id}/plan`, { kind: 'coach', data: { texto: 'y' } }, await ent(a))).d.activated, true);
   assert.equal((await a.call('GET', '/api/alerts', null, t)).d.alerts.filter(x => x.kind === 'plazo' && !x.resolved_at).length, 0);
-  assert.equal((await a.call('GET', '/api/payments', null, t)).d.payments[0].sla, null);
+  assert.equal((await a.call('GET', '/api/payments', null, await adm(a))).d.payments[0].sla, null);
   a.close();
 });
 
 test('descuentos por cliente: se pactan por correo antes del registro y se aplican al pago', async () => {
   const a = await boot(), t = await staff(a);
-  const D = (b) => a.call('POST', '/api/discounts', b, t);
+  const D = async (b) => a.call('POST', '/api/discounts', b, await adm(a));
   assert.equal((await a.call('GET', '/api/discounts', null, await patient(a, 'otro@ejemplo.com'))).status, 403, 'el paciente no accede');
   assert.equal((await D({ email: 'dto@ejemplo.com', kind: 'pct', value: 95, scope: 'primero', note: 'pacto' })).status, 400, 'máx. 90 %');
   assert.equal((await D({ email: 'dto@ejemplo.com', kind: 'pct', value: 10, scope: 'primero', note: '' })).status, 400, 'exige el pacto');
@@ -405,31 +406,31 @@ test('descuentos por cliente: se pactan por correo antes del registro y se aplic
   const c = await patient(a, 'dto@ejemplo.com'); await complete(a, c, 'Dina');
   let mp = (await a.call('GET', '/api/mypay', null, c)).d; assert.equal(mp.price.final, 540000); assert.equal(mp.price.list, 600000);
   assert.equal((await a.call('POST', '/api/pay', {}, c)).status, 200);
-  let l = (await a.call('GET', '/api/payments', null, t)).d.payments[0]; assert.equal(l.amount, 540000); assert.equal(l.list_amount, 600000); assert.ok(l.discount_id);
+  let l = (await a.call('GET', '/api/payments', null, await adm(a))).d.payments[0]; assert.equal(l.amount, 540000); assert.equal(l.list_amount, 600000); assert.ok(l.discount_id);
   const id = (await a.call('GET', '/api/patients', null, t)).d.patients.find(x => x.email === 'dto@ejemplo.com').id;
-  await a.call('POST', `/api/payments/${l.id}/approve`, {}, t);
+  await a.call('POST', `/api/payments/${l.id}/approve`, {}, await adm(a));
   await a.call('POST', `/api/patients/${id}/plan`, { kind: 'medico', data: { foco: 'x' } }, t); await a.call('POST', `/api/patients/${id}/plan`, { kind: 'coach', data: { texto: 'y' } }, await ent(a));
   mp = (await a.call('GET', '/api/mypay', null, c)).d; assert.equal(mp.status.state, 'activo'); assert.equal(mp.price.final, 600000, 'solo la primera mensualidad: la renovación vuelve a la tarifa');
   // descuento para todas las mensualidades, fijo; el nuevo reemplaza al anterior
   assert.equal((await D({ email: 'dto@ejemplo.com', kind: 'fijo', value: 50000, months: 'todas', note: 'Convenio' })).status, 200);
   mp = (await a.call('GET', '/api/mypay', null, c)).d; assert.equal(mp.price.final, 550000);
-  const ds = (await a.call('GET', '/api/discounts', null, t)).d.discounts; assert.equal(ds.filter(x => !x.revoked_at).length, 1); assert.equal(ds.find(x => x.kind === 'pct').usos, 1);
+  const ds = (await a.call('GET', '/api/discounts', null, await adm(a))).d.discounts; assert.equal(ds.filter(x => !x.revoked_at).length, 1); assert.equal(ds.find(x => x.kind === 'pct').usos, 1);
   assert.throws(() => a.db.prepare('delete from discounts').run(), /no se pueden borrar/);
-  await a.call('POST', `/api/discounts/${ds.find(x => !x.revoked_at).id}/revoke`, {}, t);
+  await a.call('POST', `/api/discounts/${ds.find(x => !x.revoked_at).id}/revoke`, {}, await adm(a));
   assert.equal((await a.call('GET', '/api/mypay', null, c)).d.price.final, 600000);
   a.close();
 });
 
 test('descuentos por varios meses: aplica a las primeras N mensualidades', async () => {
   const a = await boot(), t = await staff(a), c = await patient(a, 'n3@ejemplo.com'); await complete(a, c, 'Nora');
-  assert.equal((await a.call('POST', '/api/discounts', { email: 'n3@ejemplo.com', kind: 'pct', value: 20, months: 25, note: 'x pacto' }, t)).status, 400);
-  assert.equal((await a.call('POST', '/api/discounts', { email: 'n3@ejemplo.com', kind: 'pct', value: 20, months: 3, note: 'Pacto 3 meses' }, t)).status, 200);
+  assert.equal((await a.call('POST', '/api/discounts', { email: 'n3@ejemplo.com', kind: 'pct', value: 20, months: 25, note: 'x pacto' }, await adm(a))).status, 400);
+  assert.equal((await a.call('POST', '/api/discounts', { email: 'n3@ejemplo.com', kind: 'pct', value: 20, months: 3, note: 'Pacto 3 meses' }, await adm(a))).status, 200);
   const id = (await a.call('GET', '/api/patients', null, t)).d.patients[0].id;
   for (const [n, esperado] of [[1, 480000], [2, 480000], [3, 480000], [4, 600000]]) {
     const mp = (await a.call('GET', '/api/mypay', null, c)).d; assert.equal(mp.price.final, esperado, 'mensualidad ' + n); assert.equal(mp.status.next_level, n);
     if (n === 4) break;
     assert.equal((await a.call('POST', '/api/pay', {}, c)).status, 200);
-    const pid = (await a.call('GET', '/api/payments', null, t)).d.payments[0].id; await a.call('POST', `/api/payments/${pid}/approve`, {}, t);
+    const pid = (await a.call('GET', '/api/payments', null, await adm(a))).d.payments[0].id; await a.call('POST', `/api/payments/${pid}/approve`, {}, await adm(a));
     if (n === 1) { await a.call('POST', `/api/patients/${id}/plan`, { kind: 'medico', data: { foco: 'x' } }, t); await a.call('POST', `/api/patients/${id}/plan`, { kind: 'coach', data: { texto: 'y' } }, await ent(a)); }
     a.db.exec('drop trigger if exists periods_no_update'); a.db.prepare('update periods set start_at=start_at-?, end_at=end_at-? where user_id=?').run(40 * 864e5, 40 * 864e5, id);
   }
@@ -443,7 +444,7 @@ test('notificaciones push: suscripción, cifrado, firma VAPID y avisos sin datos
   const a = await boot({ PUSH_ALLOW_ANY: '1' }), t = await staff(a), c = await patient(a, 'push@ejemplo.com');
   assert.equal((await a.call('GET', '/api/push/key')).status, 401, 'requiere sesión');
   const key = (await a.call('GET', '/api/push/key', null, t)).d.key; assert.equal(Buffer.from(key, 'base64url').length, 65);
-  assert.ok(!JSON.stringify((await a.call('GET', '/api/settings', null, t)).d).includes('vapid'), 'las llaves no se exponen');
+  assert.ok(!JSON.stringify((await a.call('GET', '/api/settings', null, await adm(a))).d).includes('vapid'), 'las llaves no se exponen');
   // el "navegador" del equipo
   const ua = nodeCrypto.createECDH('prime256v1'); ua.generateKeys(); const auth = nodeCrypto.randomBytes(16);
   const sub = { endpoint: ep, keys: { p256dh: ua.getPublicKey().toString('base64url'), auth: auth.toString('base64url') } };
@@ -483,11 +484,11 @@ test('pagos: varios meses juntos; el siguiente nivel se desbloquea desde 10 día
   const mp = (await a.call('GET', '/api/mypay', null, c)).d;
   assert.deepEqual(mp.options.map(o => [o.months, o.final]), [[1, 600000], [2, 1200000], [3, 1800000], [6, 3600000]]);
   assert.equal((await a.call('POST', '/api/pay', { months: 5 }, c)).status, 200, 'una cantidad no válida se trata como 1 mes');
-  const p0 = (await a.call('GET', '/api/payments', null, t)).d.payments[0]; assert.equal(p0.months, 1); assert.equal(p0.amount, 600000);
+  const p0 = (await a.call('GET', '/api/payments', null, await adm(a))).d.payments[0]; assert.equal(p0.months, 1); assert.equal(p0.amount, 600000);
   await a.call('POST', '/api/pay/cancel', { id: p0.id }, c);
   assert.equal((await a.call('POST', '/api/pay', { months: 3 }, c)).status, 200);
-  const p = (await a.call('GET', '/api/payments', null, t)).d.payments.find(x => x.status === 'pendiente'); assert.equal(p.months, 3); assert.equal(p.amount, 1800000);
-  await a.call('POST', `/api/payments/${p.id}/approve`, {}, t);
+  const p = (await a.call('GET', '/api/payments', null, await adm(a))).d.payments.find(x => x.status === 'pendiente'); assert.equal(p.months, 3); assert.equal(p.amount, 1800000);
+  await a.call('POST', `/api/payments/${p.id}/approve`, {}, await adm(a));
   const id = (await a.call('GET', '/api/patients', null, t)).d.patients[0].id;
   await a.call('POST', `/api/patients/${id}/plan`, { kind: 'medico', data: { foco: 'x' } }, t);
   assert.equal((await a.call('POST', `/api/patients/${id}/plan`, { kind: 'coach', data: { texto: 'y' } }, await ent(a))).d.activated, true);
@@ -510,14 +511,14 @@ test('pagos: varios meses juntos; el siguiente nivel se desbloquea desde 10 día
 });
 
 test('precio especial por cliente: puede ser mayor que la tarifa y es lo que ve y paga el paciente', async () => {
-  const a = await boot(), t = await staff(a), D = b => a.call('POST', '/api/discounts', b, t);
+  const a = await boot(), t = await staff(a), D = async b => a.call('POST', '/api/discounts', b, await adm(a));
   assert.equal((await D({ email: 'extra@ejemplo.com', kind: 'precio', value: 500, months: 'todas', note: 'x pactado' })).status, 400, 'precio demasiado bajo');
   assert.equal((await D({ email: 'extra@ejemplo.com', kind: 'precio', value: 850000, months: 'todas', note: 'Plan con servicios adicionales' })).status, 200);
   const c = await patient(a, 'extra@ejemplo.com'); await complete(a, c, 'Eva');
   const mp = (await a.call('GET', '/api/mypay', null, c)).d;
   assert.equal(mp.price.final, 850000); assert.equal(mp.price.discount.kind, 'precio'); assert.deepEqual(mp.options.map(o => o.final), [850000, 1700000, 2550000, 5100000]);
   assert.equal((await a.call('POST', '/api/pay', { months: 2 }, c)).status, 200);
-  const l = (await a.call('GET', '/api/payments', null, t)).d.payments[0]; assert.equal(l.amount, 1700000); assert.equal(l.months, 2); assert.equal(l.list_amount, 1700000);
+  const l = (await a.call('GET', '/api/payments', null, await adm(a))).d.payments[0]; assert.equal(l.amount, 1700000); assert.equal(l.months, 2); assert.equal(l.list_amount, 1700000);
   const home = await (await fetch(a.base + '/')).text(); assert.doesNotMatch(home, /\$\s?\d{3}\.\d{3}|600\.000/, 'el inicio no muestra precios'); assert.match(home, /nuestros canales de atención/);
   a.close();
 });

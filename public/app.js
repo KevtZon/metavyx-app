@@ -92,7 +92,7 @@ const ico = k => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICO[k
 function shell({ items, cur, attr, who, sub, body, extra = '' }) {
   const enter = ENTER; if (ENTER) { ENTER = false; setTimeout(() => { const c = document.querySelector('.content'); if (c) c.removeAttribute('data-enter'); }, 500); }
   const label = (items.find(i => i[0] === cur) || [0, ''])[1];
-  $app.classList.remove('authm'); document.body.classList.remove('lg'); $app.classList.add('shellm'); document.body.classList.toggle('coach', attr === 't' && sub === 'Entrenador');
+  $app.classList.remove('authm'); document.body.classList.remove('lg'); $app.classList.add('shellm'); document.body.classList.toggle('coach', attr === 't' && sub === 'Entrenador'); document.body.classList.toggle('admin', attr === 't' && sub === 'Administrativa');
   return `<div class="shell"><header class="mtop"><button class="burger" id="burger" type="button" aria-label="Abrir menú" aria-expanded="false">${ico('menu')}</button><b>${esc(label)}</b></header><div class="scrim" id="scrim" hidden></div>
   <aside class="side" id="side"><div class="sbrand"><img src="/logo.jpg" alt="Metavyx"></div><div class="who"><b>${who}</b><span>${esc(sub)}</span></div>
   <nav aria-label="Menú">${items.map(([k, l, n]) => k[0] === '_' ? `<p class="nav-h">${l}</p>` : `<button class="ni ${cur === k ? 'on' : ''}" ${cur === k ? 'aria-current="page" ' : ''}data-${attr}="${k}">${ico(k)}<span>${l}</span>${n ? `<em>${n}</em>` : ''}</button>`).join('')}</nav>
@@ -502,16 +502,18 @@ function bindTabs(u) {
 /* ================= EQUIPO ================= */
 const T = { tab: 'ingresos', sel: null, nPay: 0, nOpen: 0, ptab: null, ro: false };
 async function teamHome(u) {
-  wide(true);
-  const doc = u.role === 'equipo'; // la cuenta «equipo» es la Doctora; «asesor» es el Entrenador
-  const ac = doc ? await api('/api/alerts') : { ok: false }, nOpen = ac.ok ? ac.d.open : 0;
-  const pyc = doc ? await api('/api/payments') : { ok: false }, nPay = pyc.ok ? pyc.d.pending : 0;
+  $app.classList.remove('authm', 'wide'); $app.classList.add('shellm'); document.body.classList.remove('lg'); // ancho completo desde el primer instante: sin saltos al cambiar de sección
+  const doc = u.role === 'equipo', adm = u.role === 'admin'; // «equipo» = Doctora, «asesor» = Entrenador, «admin» = Administrativa
+  const ac = doc || adm ? await api('/api/alerts') : { ok: false }, nOpen = ac.ok ? ac.d.open : 0;
+  const pyc = adm ? await api('/api/payments') : { ok: false }, nPay = pyc.ok ? pyc.d.pending : 0;
   T.nPay = nPay; T.nOpen = nOpen;
-  const tabs = doc
-    ? [['_a', 'Espacio de la doctora'], ['ingresos', 'Pacientes'], ['alertas', 'Alertas', nOpen], ['_b', 'Equipo'], ['general', 'Vista general'], ['_c', 'Administración'], ['pagos', 'Pagos', nPay], ['descuentos', 'Descuentos'], ['ajustes', 'Ajustes'], ['actividad', 'Actividad']]
-    : [['_a', 'Espacio del entrenador'], ['ingresos', 'Mis pacientes'], ['_b', 'Equipo'], ['general', 'Vista general']];
-  if (!tabs.some(t => t[0] === T.tab)) T.tab = 'ingresos';
-  $app.innerHTML = shell({ items: tabs, cur: T.tab, attr: 't', who: esc(u.name || u.email), sub: doc ? 'Doctora' : 'Entrenador', extra: `<button class="ni" id="fd">${ico('privacidad')}<span>Olvidar dispositivos</span></button>`, body: '<div id="tv"></div>' });
+  const tabs = adm
+    ? [['_a', 'Espacio administrativo'], ['pagos', 'Pagos', nPay], ['alertas', 'Alertas', nOpen], ['descuentos', 'Descuentos'], ['ajustes', 'Ajustes'], ['actividad', 'Actividad']]
+    : doc
+      ? [['_a', 'Espacio de la doctora'], ['ingresos', 'Pacientes'], ['alertas', 'Alertas', nOpen], ['_b', 'Equipo'], ['general', 'Vista general']]
+      : [['_a', 'Espacio del entrenador'], ['ingresos', 'Mis pacientes'], ['_b', 'Equipo'], ['general', 'Vista general']];
+  if (!tabs.some(t => t[0] === T.tab)) T.tab = adm ? 'pagos' : 'ingresos';
+  $app.innerHTML = shell({ items: tabs, cur: T.tab, attr: 't', who: esc(u.name || u.email), sub: adm ? 'Administrativa' : doc ? 'Doctora' : 'Entrenador', extra: `<button class="ni" id="fd">${ico('privacidad')}<span>Olvidar dispositivos</span></button>`, body: '<div id="tv"></div>' });
   bindShell();
   $('out').onclick = logout;
   $('fd').onclick = async () => { await api('/api/auth/devices/revoke', {}); $('fd').textContent = 'Listo'; };
@@ -571,7 +573,7 @@ async function patientList(u) {
   const done = ps.filter(p => p.completed), cnt = f => done.filter(p => f(p.state)).length;
   const g = { a: cnt(s => s === 'activo'), b: cnt(s => s === 'pendiente' || s === 'preparacion'), c: cnt(s => s === 'vencido' || s === 'reembolso') }; g.d = done.length - g.a - g.b - g.c;
   $('tv').innerHTML = `<div class="hero slim" data-fx="h-doc"><div><p class="eyebrow">Espacio de la doctora</p><h2>Seguimiento médico</h2><p>${T.nOpen ? `<b>${T.nOpen}</b> ${T.nOpen === 1 ? 'alerta abierta' : 'alertas abiertas'} por revisar` : 'No hay alertas abiertas'}${T.nPay ? ` · <b>${T.nPay}</b> ${T.nPay === 1 ? 'pago' : 'pagos'} por aprobar` : ''}.</p></div>${PULSE}</div>
-  <div class="kpis rv" data-reveal data-fx="k-doc">${kpiC(ps.length, 'Pacientes')}${kpiC(g.a, 'Con plan activo')}${kpiC(T.nPay, 'Pagos por aprobar')}${kpiC(T.nOpen, 'Alertas abiertas')}</div>
+  <div class="kpis rv" data-reveal data-fx="k-doc">${kpiC(ps.length, 'Pacientes')}${kpiC(g.a, 'Con plan activo')}${kpiC(T.nOpen, 'Alertas abiertas')}</div>
   <div class="card"><h3 style="margin-top:0">Estado de los planes</h3><div class="dist" data-fx="dist" role="img" aria-label="Activos ${g.a}, en trámite ${g.b}, vencidos ${g.c}, sin pago ${g.d}">${['a', 'b', 'c', 'd'].map(k => g[k] ? `<i class="${k}" style="flex:${g[k]}"></i>` : '').join('')}</div><div class="legend"><span><i class="mk on"></i> Activos ${g.a}</span><span><i class="mk m on"></i> En trámite ${g.b}</span><span>Vencidos ${g.c}</span><span>Sin pago ${g.d}</span></div></div>
   <div class="card"><h2>Pacientes de la doctora</h2>${ps.length ? `<div class="tw"><table><tr><th>Paciente</th><th>Correo</th><th>Avance</th><th>Ingreso</th><th>Plan</th><th>Alertas</th></tr>${ps.map(p => `<tr class="lk" tabindex="0" data-id="${p.id}"><td>${esc(p.name || 'Sin nombre aún')}</td><td>${esc(p.email)}</td><td>${p.step} de ${r.d.total - 1}</td><td>${p.completed ? '<span class="pill ok">Ingreso completo</span>' : '<span class="pill">En curso</span>'}</td><td>${p.completed ? stPill(p.state) : '—'}</td><td>${p.flags.length ? `<span class="pill warn">${p.flags.length}</span>` : '—'}</td></tr>`).join('')}</table></div>` : empty('ingresos', 'Aún no hay pacientes', 'Aparecen cuando inician su ingreso.')}</div>`;
   openPc(u);
@@ -737,7 +739,7 @@ function paymentsView(u, d) {
     if (!confirm('¿Registrar y aprobar este pago de ' + cop($('mp_a').value) + ' para ' + r.patient + '? Ya debes haber confirmado en el banco que el dinero llegó.')) return;
     const x = await api('/api/payments/manual', { patient_id: r.patient_id, months: $('mp_m').value, amount: $('mp_a').value, note: $('mp_n').value });
     if (!x.ok) { $('mp_e').hidden = false; $('mp_e').textContent = x.d.error || 'No se pudo registrar'; return; } teamHome(u); };
-  document.querySelectorAll('[data-pid]').forEach(a => a.onclick = e => { e.preventDefault(); T.tab = 'ingresos'; T.sel = a.dataset.pid; teamHome(u); });
+  document.querySelectorAll('[data-pid]').forEach(a => a.onclick = e => { e.preventDefault(); if (u.role === 'admin') return; /* la Administrativa no abre fichas clínicas */ T.tab = 'ingresos'; T.sel = a.dataset.pid; teamHome(u); });
   document.querySelectorAll('[data-ap]').forEach(b => b.onclick = () => { if (confirm('¿Ya confirmaste en el banco que el dinero llegó? Al aprobar, el plan del paciente se activa si ya están los planes.')) act(`/api/payments/${b.dataset.ap}/approve`, {}); });
   document.querySelectorAll('[data-rj]').forEach(b => b.onclick = () => { const td = b.parentElement; td.innerHTML = `<textarea rows="2" placeholder="Motivo (el paciente lo recibe por correo)"></textarea><div class="row"><button class="sm" data-ok>Rechazar</button><button class="alt sm" data-no>Cancelar</button></div>`; td.querySelector('[data-ok]').onclick = () => act(`/api/payments/${b.dataset.rj}/reject`, { reason: td.querySelector('textarea').value }); td.querySelector('[data-no]').onclick = () => paymentsView(u, d); });
   document.querySelectorAll('[data-rf]').forEach(b => b.onclick = () => { if (confirm('¿Ya devolviste el dinero al paciente?')) act(`/api/payments/${b.dataset.rf}/refunded`, {}); });
@@ -750,7 +752,7 @@ function alertsView(u, alerts) {
     td.querySelector('[data-ok]').onclick = async () => { await api(`/api/alerts/${b.dataset.res}/resolve`, { note: td.querySelector('textarea').value }); teamHome(u); };
     td.querySelector('[data-no]').onclick = () => alertsView(u, alerts);
   });
-  document.querySelectorAll('[data-pid]').forEach(a => a.onclick = e => { e.preventDefault(); T.tab = 'ingresos'; T.sel = a.dataset.pid; teamHome(u); });
+  document.querySelectorAll('[data-pid]').forEach(a => a.onclick = e => { e.preventDefault(); if (u.role === 'admin') return; /* la Administrativa no abre fichas clínicas */ T.tab = 'ingresos'; T.sel = a.dataset.pid; teamHome(u); });
 }
 async function settingsView() {
   const r = await api('/api/settings'); if (!r.ok) return;

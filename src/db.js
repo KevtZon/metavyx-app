@@ -116,6 +116,18 @@ alter table payments add column origin text not null default 'paciente';
 alter table payments add column note text;
 `,`
 alter table payments add column tx text;
+`,`
+PRAGMA foreign_keys=OFF;
+create table users2(
+  id integer primary key, role text not null check(role in('equipo','asesor','admin','paciente')),
+  email text not null unique, name text not null default '', phone text,
+  pw_hash text, totp_secret text, totp_on integer not null default 0, totp_last integer not null default 0,
+  must_change integer not null default 0, failed integer not null default 0, locked_until integer not null default 0,
+  active integer not null default 1, created_at integer not null);
+insert into users2(id,role,email,name,phone,pw_hash,totp_secret,totp_on,totp_last,must_change,failed,locked_until,active,created_at) select id,role,email,name,phone,pw_hash,totp_secret,totp_on,totp_last,must_change,failed,locked_until,active,created_at from users;
+drop table users;
+alter table users2 rename to users;
+PRAGMA foreign_keys=ON;
 `];
 
 function open(dir) {

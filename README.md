@@ -104,3 +104,9 @@ Sistema de diseño nuevo en `public/style.css` (ver `DESIGN.md`): tokens, escala
 
 ### Segundo paso del equipo (`TEAM_2FA`)
 Por defecto el equipo entra con contraseña + código de la app autenticadora (con la casilla «confiar en este dispositivo 30 días»). Con `TEAM_2FA=0` entra solo con correo y contraseña (las contraseñas siguen con mínimo 12 caracteres, bloqueo tras 5 intentos y cambio obligatorio de la temporal). Decisión del titular; para datos reales se recomienda dejarlo activo.
+
+## Tres cuentas del equipo (v17)
+- **Doctora** (`equipo`): vista general, seguimiento clínico, notas y alertas.
+- **Entrenador** (`asesor`): vista general y su espacio de entrenamiento.
+- **Administrativa** (`admin`): pagos, descuentos, ajustes, actividad, respaldos y cuentas del equipo; solo ve alertas de pagos y plazos.
+Cuenta de prueba en Render: variable `BOOTSTRAP_ADMIN` (junto a `BOOTSTRAP_PASSWORD`). Crear en producción: `node scripts/create-user.js admin correo@dominio`.

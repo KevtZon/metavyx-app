@@ -17,17 +17,24 @@ async function staff(a, role, email) {
   return (await a.call('POST', '/api/auth/team/totp', { pending: l.d.pending, code: S.totp(l.d.secret) })).cookie;
 }
 
-test('roles: la Doctora administra; el Entrenador solo su espacio; la vista general es de solo lectura', async () => {
-  const a = await boot(), doc = await staff(a, 'equipo', 'doc@metavyx.co'), ent = await staff(a, 'asesor', 'ent@metavyx.co');
-  const solo = ['/api/payments', '/api/alerts', '/api/discounts', '/api/settings', '/api/audit', '/api/backup/status'];
-  for (const u of solo) { assert.equal((await a.call('GET', u, null, doc)).status, 200, 'doctora ' + u); assert.equal((await a.call('GET', u, null, ent)).status, 403, 'entrenador ' + u); }
+test('roles: Doctora y Entrenador clínicos; Administrativa pagos y ajustes; la vista general es de solo lectura', async () => {
+  const a = await boot(), doc = await staff(a, 'equipo', 'doc@metavyx.co'), ent = await staff(a, 'asesor', 'ent@metavyx.co'), adm = await staff(a, 'admin', 'adm@metavyx.co');
+  const solo = ['/api/payments', '/api/discounts', '/api/settings', '/api/audit', '/api/backup/status'];
+  for (const u of solo) { assert.equal((await a.call('GET', u, null, adm)).status, 200, 'administrativa ' + u); for (const [n, c] of [['doctora', doc], ['entrenador', ent]]) assert.equal((await a.call('GET', u, null, c)).status, 403, n + ' ' + u); }
+  assert.equal((await a.call('GET', '/api/alerts', null, doc)).status, 200);
+  assert.equal((await a.call('GET', '/api/alerts', null, adm)).status, 200, 'la administrativa ve las alertas de pagos');
+  assert.equal((await a.call('GET', '/api/alerts', null, ent)).status, 403);
+  assert.equal((await a.call('GET', '/api/patients', null, adm)).status, 403, 'la administrativa no abre fichas clínicas');
   assert.equal((await a.call('POST', '/api/users', { role: 'asesor', email: 'otro@metavyx.co' }, ent)).status, 403);
+  assert.equal((await a.call('POST', '/api/users', { role: 'asesor', email: 'otro@metavyx.co' }, doc)).status, 403);
   assert.equal((await a.call('POST', '/api/settings', {}, ent)).status, 403);
+  assert.equal((await a.call('GET', '/api/team/overview', null, adm)).status, 403, 'la vista general es de los profesionales');
   for (const t of [doc, ent]) { const o = await a.call('GET', '/api/team/overview', null, t); assert.equal(o.status, 200); assert.equal(o.d.readonly, true); assert.ok(Array.isArray(o.d.patients)); }
   for (const m of ['POST', 'PUT', 'DELETE']) for (const t of [doc, ent]) assert.ok((await a.call(m, '/api/team/overview', {}, t)).status >= 400, 'la vista general no escribe');
   assert.equal((await a.call('GET', '/api/team/overview')).status, 401);
   assert.equal((await a.call('POST', '/api/patients/1/plan', { kind: 'medico', data: {} }, ent)).status, 403);
   assert.equal((await a.call('POST', '/api/patients/1/plan', { kind: 'coach', data: {} }, doc)).status, 403);
+  assert.equal((await a.call('POST', '/api/patients/1/plan', { kind: 'medico', data: {} }, adm)).status, 403);
 });
 
 test('vista general: cada paciente trae su cardio (solo datos deportivos) y ningún dato clínico', async () => {

@@ -44,11 +44,14 @@ async function boot() {
     await call('POST', `/api/patients/${id}/plan`, { kind: 'medico', data: { foco: 'Adherencia' } }, team);
     await call('POST', `/api/patients/${id}/plan`, { kind: 'coach', data: { texto: 'Fuerza 3 veces por semana' } }, coach);
     await call('POST', '/api/pay', {}, c);
-    const pid = (await call('GET', '/api/payments', null, team)).d.payments.filter(x => x.status === 'pendiente').at(-1).id;
-    await call('POST', `/api/payments/${pid}/approve`, {}, team);
+    const pid = (await call('GET', '/api/payments', null, admin)).d.payments.filter(x => x.status === 'pendiente').at(-1).id;
+    await call('POST', `/api/payments/${pid}/approve`, {}, admin);
     return id;
   }
-  return { a, call, patient, team, ingreso, activar, close: () => { try { a.server.close(); a.db.close(); } catch {} } };
+  await addUser(a.db, { role: 'admin', email: 'adm@metavyx.co', password: pw });
+  const l3 = await call('POST', '/api/auth/team/login', { email: 'adm@metavyx.co', password: 'una-clave-larga-y-segura-1' });
+  const admin = (await call('POST', '/api/auth/team/totp', { pending: l3.d.pending, code: S.totp(l3.d.secret) })).cookie;
+  return { a, call, patient, team, admin, ingreso, activar, close: () => { try { a.server.close(); a.db.close(); } catch {} } };
 }
 
 test('medicamentos: tirzepatida, semaglutida, retatrutida o ningún medicamento', async () => {
@@ -128,12 +131,12 @@ test('contacto con la médica: sale de los ajustes y no es público', async () =
   const c = await t.patient('wa@ejemplo.test'); await t.activar(c, 'Wanda Whats');
   const pub = await t.call('GET', '/api/legal');
   assert.ok(!JSON.stringify(pub.d).includes('medico_wa'));
-  const st = (await t.call('GET', '/api/settings', null, t.team)).d;
-  const guardar = await t.call('POST', '/api/settings', { tarifa: st.tarifa, correo: st.correo, canales: st.canales, cuenta: st.cuenta, medico_nom: 'Dra. Prueba', medico_wa: '+57 300 555 1234' }, t.team);
+  const st = (await t.call('GET', '/api/settings', null, t.admin)).d;
+  const guardar = await t.call('POST', '/api/settings', { tarifa: st.tarifa, correo: st.correo, canales: st.canales, cuenta: st.cuenta, medico_nom: 'Dra. Prueba', medico_wa: '+57 300 555 1234' }, t.admin);
   assert.equal(guardar.status, 200);
   const g = (await t.call('GET', '/api/sintomas', null, c)).d;
   assert.deepEqual(g.medico, { wa: '573005551234', nom: 'Dra. Prueba' });
-  assert.equal((await t.call('POST', '/api/settings', { tarifa: st.tarifa, correo: st.correo, canales: st.canales, cuenta: st.cuenta, medico_wa: '123' }, t.team)).status, 400);
+  assert.equal((await t.call('POST', '/api/settings', { tarifa: st.tarifa, correo: st.correo, canales: st.canales, cuenta: st.cuenta, medico_wa: '123' }, t.admin)).status, 400);
   t.close();
 });
 

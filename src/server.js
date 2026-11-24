@@ -5,8 +5,12 @@ const PUSH = require('./push'), BK = require('./backup'), PAG = require('./pagos
 const S = require('./security'), { open, addUser } = require('./db'), { makeMailer } = require('./mailer');
 const L = require('./legal'), F = require('./forms'), { slaState } = require('./dates');
 const SG = require('./sintomas');
-const TEAMR = ['equipo', 'asesor']; // quienes pueden entrar a la zona del equipo
-const MED = ['equipo'];  // la Doctora: clínica, pagos, descuentos, ajustes y cuentas
+const PRO = ['equipo', 'asesor'];           // profesionales: Doctora (equipo) y Entrenador (asesor)
+const TEAMR = ['equipo', 'asesor', 'admin']; // quienes pueden entrar a la zona del equipo
+const MED = ['equipo'];  // la Doctora: seguimiento clínico, alertas y notas
+const ADM = ['admin'];   // Administrativa: pagos, descuentos, ajustes, actividad, respaldos y cuentas
+const ALR = ['equipo', 'admin']; // alertas: la Doctora ve todas; la Administrativa solo las de pagos y plazos
+const ADMIN_KINDS = ['pago_inconsistente', 'plazo', 'reembolso', 'plan_pendiente', 'desbloqueo'];
 const ENT = ['asesor'];  // el Entrenador: perfil de entrenamiento, rutina y cardio
 const ENT_DATA = ['nombre', 'peso', 'talla', 'cint', 'med', 'nivel', 'objg', 'edad', 'tiempo', 'veces', 'dur', 'energia', 'lugar', 'dias', 'sueno', 'horas', 'pat', 'comidas', 'supl', 'suplq', 'psi', 'ocup', 'tr_at', 'tr_req', 'obj'];
 
@@ -108,7 +112,7 @@ function createApp(o = {}) {
   }
   function pushTo(uid, msg) { // uid null = todo el equipo. Mejor esfuerzo: nunca rompe la operación ni espera a la red.
     try {
-      const subs = uid ? all('select * from push_subs where user_id=?', uid) : all("select p.* from push_subs p join users u on u.id=p.user_id where u.role in ('equipo','asesor')");
+      const subs = uid ? all('select * from push_subs where user_id=?', uid) : all("select p.* from push_subs p join users u on u.id=p.user_id where u.role in ('equipo','asesor','admin')");
       if (!subs.length) return; const v = vapid(), subject = 'mailto:' + (settings().correo || 'hola@metavyx.co');
       for (const x of subs) {
         PUSH.send({ endpoint: x.endpoint, p256dh: S.open(x.p256dh), auth: S.open(x.auth) }, msg, v, subject).then(st => {
@@ -228,7 +232,7 @@ function createApp(o = {}) {
     const m = req.method;
     if (m === 'POST' && p === '/api/files') { // carga de archivo: el contenido va en el cuerpo; los datos en cabeceras
       const s = need(req, res, null); if (!s) return;
-      const team = TEAMR.includes(s.role), sec = String(req.headers['x-sec'] || '');
+      const team = PRO.includes(s.role), sec = String(req.headers['x-sec'] || '');
       const uid = team ? Number(req.headers['x-patient']) : s.user_id;
       if (!(team ? F.FILE_SECS.team : F.FILE_SECS.paciente).includes(sec) || (team && (s.role === 'asesor') !== (sec === 'coach'))) return json(res, 403, { error: 'Sin permiso' });
       if (!get("select 1 x from users where id=? and role='paciente'", uid)) return json(res, 404, { error: 'Paciente no encontrado' });
@@ -265,7 +269,7 @@ function createApp(o = {}) {
     if (m === 'POST' && p === '/api/auth/team/login') {
       const email = normEmail(b.email);
       if (!hit('tl:' + ip, 20, 6e5)) return json(res, 429, { error: 'Demasiados intentos.' });
-      const u = get("select * from users where email=? and role in ('equipo','asesor')", email);
+      const u = get("select * from users where email=? and role in ('equipo','asesor','admin')", email);
       const locked = u && u.locked_until > now();
       const ok = await S.verifyPw(b.password, u && u.pw_hash ? u.pw_hash : S.DUMMY) && u && u.active && !locked;
       if (!ok) {
@@ -305,7 +309,7 @@ function createApp(o = {}) {
       return json(res, 200, { ok: true, user: { role: u.role, email: u.email }, must_change: !!u.must_change });
     }
     if (m === 'POST' && p === '/api/auth/password') {
-      const s = need(req, res, ['equipo', 'asesor'], true); if (!s) return;
+      const s = need(req, res, TEAMR, true); if (!s) return;
       const u = get('select * from users where id=?', s.user_id), np = String(b.new || '');
       if (!(await S.verifyPw(b.current, u.pw_hash))) return json(res, 401, { error: 'La contraseña actual no es correcta' });
       if (np.length < 12 || np === b.current) return json(res, 400, { error: 'La nueva contraseña debe tener al menos 12 caracteres y ser distinta' });
@@ -314,7 +318,7 @@ function createApp(o = {}) {
       return json(res, 200, { ok: true });
     }
     if (m === 'POST' && p === '/api/auth/devices/revoke') { // olvidar todos los dispositivos de confianza de esta cuenta
-      const s = need(req, res, ['equipo', 'asesor'], true); if (!s) return;
+      const s = need(req, res, TEAMR, true); if (!s) return;
       run('delete from devices where user_id=?', s.user_id); audit(s.user_id, 'devices_revoked', s.email, ip);
       addCookie(res, `mvd=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${secure ? '; Secure' : ''}`); return json(res, 200, { ok: true });
     }
@@ -327,15 +331,15 @@ function createApp(o = {}) {
       return json(res, 200, { role: s.role, email: s.email, name: s.name, must_change: !!s.must_change });
     }
     if (m === 'POST' && p === '/api/users') { // solo el equipo crea cuentas del equipo y asesores
-      const s = need(req, res, MED); if (!s) return;
+      const s = need(req, res, ADM); if (!s) return;
       const email = normEmail(b.email);
-      if (!email || !['equipo', 'asesor'].includes(b.role)) return json(res, 400, { error: 'Datos no válidos' });
+      if (!email || !['equipo', 'asesor', 'admin'].includes(b.role)) return json(res, 400, { error: 'Datos no válidos' });
       if (get('select 1 x from users where email=?', email)) return json(res, 409, { error: 'Ese correo ya existe' });
       const r = await addUser(db, { role: b.role, email, name: String(b.name || '').slice(0, 120) });
       audit(s.user_id, 'user_created', email, ip, { role: b.role }); return json(res, 201, r);
     }
     if (m === 'GET' && p === '/api/audit') {
-      const s = need(req, res, MED); if (!s) return;
+      const s = need(req, res, ADM); if (!s) return;
       return json(res, 200, { events: all('select * from audit order by id desc limit 200') });
     }
     if (m === 'GET' && p === '/api/legal') { // textos y consentimientos vigentes (públicos: es lo que ve el paciente antes de aceptar)
@@ -378,7 +382,7 @@ function createApp(o = {}) {
       return json(res, 200, { ok: true, step: Math.max(pr.step, idx + 1), completed: idx >= F.LAST_INFO || !!pr.completed_at, consents: consentsOf(s.user_id) });
     }
     if (m === 'GET' && p === '/api/patients') {
-      const s = need(req, res, TEAMR); if (!s) return;
+      const s = need(req, res, PRO); if (!s) return;
       const rows = all("select u.id,u.email,u.name,u.created_at from users u where u.role='paciente' order by u.id desc").map(u => {
         const pr = profileOf(u.id), d = pr ? pr.data : {};
         return { id: u.id, email: u.email, name: u.name, created_at: u.created_at, state: statusOf(u.id).state, step: pr ? pr.step : 0, completed: !!(pr && pr.completed_at), completed_at: pr && pr.completed_at, flags: F.flags(d), med: d.med || null };
@@ -386,7 +390,7 @@ function createApp(o = {}) {
       return json(res, 200, { patients: rows, total: F.STEPS.length });
     }
     if (m === 'GET' && p === '/api/team/overview') { // Vista general: solo lectura, sin detalle clínico; la ven ambos profesionales
-      const s = need(req, res, TEAMR); if (!s) return;
+      const s = need(req, res, PRO); if (!s) return;
       const open = {}; for (const a of all('select user_id,count(*) n from alerts where resolved_at is null group by user_id')) open[a.user_id] = a.n;
       const rows = all("select u.id,u.email,u.name from users u where u.role='paciente' order by u.id desc").map(u => {
         const pr = profileOf(u.id), st = statusOf(u.id), med = planOf(u.id, 'medico'), co = planOf(u.id, 'coach');
@@ -397,7 +401,7 @@ function createApp(o = {}) {
     }
     let mm;
     if (m === 'GET' && (mm = p.match(/^\/api\/patients\/(\d+)$/))) {
-      const s = need(req, res, TEAMR); if (!s) return;
+      const s = need(req, res, PRO); if (!s) return;
       const u = get("select id,email,name,created_at from users where id=? and role='paciente'", Number(mm[1]));
       if (!u) return json(res, 404, { error: 'No encontrado' });
       const pr = profileOf(u.id) || { step: 0, data: {}, completed_at: null };
@@ -428,7 +432,7 @@ function createApp(o = {}) {
       return json(res, 200, RUT.sugerir(pr.data, { nivel: q.get('nivel'), lugar: q.get('lugar'), dias: q.get('dias') }));
     }
     if (m === 'GET' && (mm = p.match(/^\/api\/patients\/(\d+)\/plan-history$/))) {
-      const s = need(req, res, TEAMR); if (!s) return;
+      const s = need(req, res, PRO); if (!s) return;
       const kind = new URL(req.url, 'http://x').searchParams.get('kind'); if (!F.PLAN_FIELDS[kind]) return json(res, 400, { error: 'Tipo de plan no válido' });
       const rows = all('select p.id,p.data,p.ts,case when length(u.name)=0 then u.email else u.name end an from plans p join users u on u.id=p.author where p.user_id=? and p.kind=? order by p.id desc limit 50', Number(mm[1]), kind);
       return json(res, 200, { versions: rows.map(r => ({ v: r.id, ts: r.ts, by: r.an || 'Equipo', data: JSON.parse(S.open(r.data)) })) });
@@ -513,12 +517,14 @@ function createApp(o = {}) {
       return json(res, 200, { ok: true });
     }
     if (m === 'GET' && p === '/api/alerts') {
-      const s = need(req, res, MED); if (!s) return;
-      const rows = all("select a.*,case when length(u.name)=0 then u.email else u.name end pn from alerts a join users u on u.id=a.user_id order by (a.resolved_at is not null), a.id desc limit 200");
+      const s = need(req, res, ALR); if (!s) return;
+      let rows = all("select a.*,case when length(u.name)=0 then u.email else u.name end pn from alerts a join users u on u.id=a.user_id order by (a.resolved_at is not null), a.id desc limit 200");
+      if (s.role === 'admin') rows = rows.filter(a => ADMIN_KINDS.includes(a.kind)); // la Administrativa no ve alertas clínicas
       return json(res, 200, { alerts: rows.map(a => ({ id: a.id, patient_id: a.user_id, patient: a.pn, kind: a.kind, text: S.open(a.text), ts: a.ts, resolved_at: a.resolved_at, resolution: a.resolution ? S.open(a.resolution) : null })), open: rows.filter(a => !a.resolved_at).length });
     }
     if (m === 'POST' && (mm = p.match(/^\/api\/alerts\/(\d+)\/resolve$/))) {
-      const s = need(req, res, MED); if (!s) return;
+      const s = need(req, res, ALR); if (!s) return;
+      if (s.role === 'admin') { const al = get('select kind from alerts where id=?', Number(mm[1])); if (!al || !ADMIN_KINDS.includes(al.kind)) return json(res, 403, { error: 'Sin permiso' }); }
       const nt = typeof b.note === 'string' ? b.note.trim().slice(0, 1000) : '';
       const r = run('update alerts set resolved_by=?,resolved_at=?,resolution=? where id=? and resolved_at is null', s.user_id, now(), nt ? S.seal(nt) : null, Number(mm[1]));
       if (!r.changes) return json(res, 404, { error: 'No encontrada o ya resuelta' });
@@ -540,7 +546,7 @@ function createApp(o = {}) {
     if (m === 'GET' && (mm = p.match(/^\/api\/files\/(\d+)$/))) {
       const s = need(req, res, null); if (!s) return;
       const f = get('select * from files where id=? and deleted_at is null', Number(mm[1]));
-      const team = TEAMR.includes(s.role) && (s.role === 'equipo' || f?.sec === 'coach');
+      const team = PRO.includes(s.role) && (s.role === 'equipo' || f?.sec === 'coach');
       if (!f || (!team && (f.user_id !== s.user_id || f.sec === 'clin' || ((f.sec === 'plan' || f.sec === 'coach') && !statusOf(s.user_id).access)))) return json(res, 404, { error: 'No encontrado' });
       let buf; try { buf = S.openBuf(fs.readFileSync(path.join(filesDir, f.stored))); } catch { return json(res, 410, { error: 'El archivo no está disponible' }); }
       audit(s.user_id, 'file_downloaded', String(f.id), ip);
@@ -626,7 +632,7 @@ function createApp(o = {}) {
       audit(s.user_id, 'refund_requested', pay.ref, ip); return json(res, 200, { ok: true });
     }
     if (m === 'POST' && (mm = p.match(/^\/api\/payments\/(\d+)\/refunded$/))) { // el equipo confirma que ya devolvió el dinero
-      const s = need(req, res, MED); if (!s) return;
+      const s = need(req, res, ADM); if (!s) return;
       const r = run("update payments set status='reembolsado',decided_by=?,decided_at=? where id=? and status='aprobado' and refund_at is not null and id not in (select payment_id from periods)", s.user_id, now(), Number(mm[1]));
       if (!r.changes) return json(res, 404, { error: 'No hay una devolución pendiente para este pago' });
       audit(s.user_id, 'payment_refunded', mm[1], ip);
@@ -635,7 +641,7 @@ function createApp(o = {}) {
       return json(res, 200, { ok: true });
     }
     if (m === 'GET' && p === '/api/payments') {
-      const s = need(req, res, MED); if (!s) return;
+      const s = need(req, res, ADM); if (!s) return;
       const nm = 'case when length(u.name)=0 then u.email else u.name end';
       const pays = all(`select p.*,${nm} pn,f.name fname from payments p join users u on u.id=p.user_id left join files f on f.id=p.file_id order by (p.status='pendiente') desc, p.id desc limit 300`);
       const ren = all(`select u.id,${nm} pn from users u join profiles pr on pr.user_id=u.id where u.role='paciente' and pr.completed_at is not null order by u.id desc`).map(u => { const st = statusOf(u.id), why = canPay(u.id, st); return { patient_id: u.id, patient: u.pn, ...st, options: MONTHS.map(n => priceMonths(u.id, st.next_level, n)), manual_ok: why }; });
@@ -643,7 +649,7 @@ function createApp(o = {}) {
         renewals: ren, pending: pays.filter(x => x.status === 'pendiente').length });
     }
     if (m === 'POST' && p === '/api/payments/manual') { // el equipo registra (y aprueba) un pago que el paciente no alcanzó a reportar
-      const s = need(req, res, MED); if (!s) return;
+      const s = need(req, res, ADM); if (!s) return;
       const uid = Number(b.patient_id), u = get("select id from users where id=? and role='paciente'", uid); if (!u) return json(res, 404, { error: 'Paciente no encontrado' });
       const st = statusOf(uid), why = canPay(uid, st); if (why !== true) return json(res, 400, { error: why });
       const nm = MONTHS.includes(Number(b.months)) ? Number(b.months) : 1, pr = priceMonths(uid, st.next_level, nm);
@@ -677,7 +683,7 @@ function createApp(o = {}) {
       return json(res, 200, { ok: true });
     }
     if (m === 'POST' && (mm = p.match(/^\/api\/payments\/(\d+)\/(approve|reject)$/))) {
-      const s = need(req, res, MED); if (!s) return;
+      const s = need(req, res, ADM); if (!s) return;
       const pay = get('select * from payments where id=?', Number(mm[1])); if (!pay || pay.status !== 'pendiente') return json(res, 404, { error: 'Pago no encontrado o ya decidido' });
       const reason = typeof b.reason === 'string' ? b.reason.trim().slice(0, 500) : '';
       if (mm[2] === 'reject') {
@@ -706,13 +712,13 @@ function createApp(o = {}) {
       run('delete from push_subs where endpoint=? and user_id=?', String(b.endpoint || ''), s.user_id); audit(s.user_id, 'push_off', null, ip); return json(res, 200, { ok: true });
     }
     if (m === 'GET' && p === '/api/discounts') {
-      const s = need(req, res, MED); if (!s) return;
+      const s = need(req, res, ADM); if (!s) return;
       const rows = all(`select d.*, (select case when length(name)=0 then email else name end from users where email=d.email and role='paciente') pn, (select email from users where id=d.created_by) por,
         (select count(*) from payments where discount_id=d.id) usos from discounts d order by (d.revoked_at is null) desc, d.id desc limit 300`);
       return json(res, 200, { discounts: rows, tarifa: settings().tarifa });
     }
     if (m === 'POST' && p === '/api/discounts') {
-      const s = need(req, res, MED); if (!s) return;
+      const s = need(req, res, ADM); if (!s) return;
       const email = normEmail(b.email), kind = b.kind, value = Math.round(Number(b.value)), months = b.months === 'todas' || b.months === 0 || b.months === '0' ? 0 : b.months !== undefined ? Math.round(Number(b.months)) : b.scope === 'siempre' ? 0 : 1, note = String(b.note || '').trim().slice(0, 300), base = settings().tarifa;
       if (!email) return json(res, 400, { error: 'Escribe el correo del cliente' });
       if (kind !== 'pct' && kind !== 'fijo' && kind !== 'precio') return json(res, 400, { error: 'Elige el tipo de descuento o de precio' });
@@ -729,18 +735,18 @@ function createApp(o = {}) {
     }
     let dm;
     if (m === 'POST' && (dm = p.match(/^\/api\/discounts\/(\d+)\/revoke$/))) {
-      const s = need(req, res, MED); if (!s) return;
+      const s = need(req, res, ADM); if (!s) return;
       const r = run('update discounts set revoked_at=?, revoked_by=? where id=? and revoked_at is null', now(), s.user_id, Number(dm[1]));
       if (!r.changes) return json(res, 404, { error: 'No encontrado' });
       audit(s.user_id, 'discount_revoked', dm[1], ip); return json(res, 200, { ok: true });
     }
     if (m === 'GET' && p === '/api/backup/status') {
-      const s = need(req, res, MED); if (!s) return;
+      const s = need(req, res, ADM); if (!s) return;
       const last = get("select ts from audit where action='backup_downloaded' order by id desc limit 1");
       return json(res, 200, { last_download: last ? last.ts : null, auto: BK.list(dataDir) });
     }
     if (m === 'GET' && p === '/api/backup/download') {
-      const s = need(req, res, MED); if (!s) return;
+      const s = need(req, res, ADM); if (!s) return;
       if (!hit('bk:' + s.user_id, 5, 36e5)) return json(res, 429, { error: 'Demasiadas descargas seguidas. Intenta en una hora.' });
       const tmp = path.join(dataDir, 'tmp'); fs.mkdirSync(tmp, { recursive: true, mode: 0o700 });
       const out = path.join(tmp, 'bk-' + S.rnd(8) + '.mvbak'); let info;
@@ -750,11 +756,11 @@ function createApp(o = {}) {
       const st = fs.createReadStream(out); st.on('close', () => fs.rmSync(out, { force: true })); return st.pipe(res);
     }
     if (m === 'GET' && p === '/api/settings') {
-      const s = need(req, res, MED); if (!s) return;
+      const s = need(req, res, ADM); if (!s) return;
       return json(res, 200, settings());
     }
     if (m === 'POST' && p === '/api/settings') {
-      const s = need(req, res, MED); if (!s) return;
+      const s = need(req, res, ADM); if (!s) return;
       const tarifa = Math.round(Number(b.tarifa)), correo = normEmail(b.correo);
       const canales = Array.isArray(b.canales) ? b.canales.slice(0, 6).map(c => ({ nom: String(c.nom || '').trim().slice(0, 60), num: waNorm(c.num), disp: c.disp === true })).filter(c => c.nom || c.num) : null; // se ignoran filas vacías
       if (!(tarifa >= 1000 && tarifa <= 1e8) || !correo || !canales || canales.some(c => !c.nom || c.num.length < 10)) return json(res, 400, { error: 'Revisa la tarifa, el correo y los canales (nombre y número)' });
@@ -805,7 +811,7 @@ if (require.main === module) {
   const { server, db } = createApp();
   // SOLO PRUEBAS (hosting sin disco): crea cuentas del equipo al arrancar si faltan. Quita estas variables al pasar a producción.
   const bp = process.env.BOOTSTRAP_PASSWORD;
-  if (bp) for (const [role, key] of [['equipo', 'BOOTSTRAP_EQUIPO'], ['asesor', 'BOOTSTRAP_ASESOR']]) {
+  if (bp) for (const [role, key] of [['equipo', 'BOOTSTRAP_EQUIPO'], ['asesor', 'BOOTSTRAP_ASESOR'], ['admin', 'BOOTSTRAP_ADMIN']]) {
     const em = String(process.env[key] || '').trim().toLowerCase();
     if (em && !db.prepare('select 1 from users where email=?').get(em)) require('./db').addUser(db, { role, email: em, name: process.env[key + '_NOMBRE'] || '', password: bp }).then(() => console.log('Cuenta de prueba creada:', role, em));
   }

@@ -10,7 +10,7 @@ test('respaldo: se descarga cifrado, se restaura igual y no abre con otra llave'
   await new Promise(r => app.server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${app.server.address().port}`;
   const post = async (p, b, ck) => { const r = await fetch(base + p, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(ck ? { Cookie: ck } : {}) }, body: JSON.stringify(b) }); return { d: await r.json(), ck: r.headers.getSetCookie().map(x => x.split(';')[0]).join('; ') }; };
-  const pw = 'una-clave-larga-y-segura-1'; await addUser(app.db, { role: 'equipo', email: 'saray@metavyx.co', password: pw });
+  const pw = 'una-clave-larga-y-segura-1'; await addUser(app.db, { role: 'admin', email: 'saray@metavyx.co', password: pw });
   const l = await post('/api/auth/team/login', { email: 'saray@metavyx.co', password: pw });
   const ck = (await post('/api/auth/team/totp', { pending: l.d.pending, code: S.totp(l.d.secret) })).ck;
   // un archivo adjunto cualquiera en disco (ya viene cifrado con APP_KEY)

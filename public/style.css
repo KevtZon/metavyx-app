@@ -350,3 +350,10 @@ body.team.coach .side{background:linear-gradient(180deg,#10282A,#16403F)}
 body.team .hero{background:#0F1D31}body.team.coach .hero{background:#10282A}
 @media(max-width:640px){.duo{gap:var(--s2)}.node b{font-size:.85rem}}
 .duo{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}.pc .node b{font-size:.85rem}.pc .lnk{width:clamp(32px,8vw,64px)}
+
+/* Identidad de la Administrativa: grafito sobrio, sin tocar los azules de la Doctora ni los verdes del Entrenador */
+body.team.admin{--acc:#3B4C50;--acc-d:#2A3436;--ind:#D8C48C}
+body.team.admin .side{background:linear-gradient(180deg,#1B2527,#2A3A3D)}
+body.team.admin .hero{background:#1F2B2D}
+/* El panel del equipo no se desplaza cuando aparece o desaparece la barra de scroll */
+html{scrollbar-gutter:stable}
