@@ -804,5 +804,5 @@ module.exports = { createApp };
 if (require.main === module) {
   const { server } = createApp();
   const port = process.env.PORT || 3000;
-  server.listen(port, () => { console.log(`Metavyx en http://localhost:${port}`); if (!SG.APROBADA && !env.QUIET) console.warn('AVISO: la guía de síntomas (src/sintomas.js) está en BORRADOR pendiente de aprobación médica. Revísala con tu médica antes de recibir pacientes reales.'); });
+  server.listen(port, () => { console.log(`Metavyx en http://localhost:${port}`); if (!SG.APROBADA && !process.env.QUIET) console.warn('AVISO: la guía de síntomas (src/sintomas.js) está en BORRADOR pendiente de aprobación médica. Revísala con tu médica antes de recibir pacientes reales.'); });
 }
