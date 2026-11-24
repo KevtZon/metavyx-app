@@ -63,7 +63,7 @@ function perfil(d) {
   return { nivel, lugar: ['gym', 'casa', 'ambos'].includes(d.lugar) ? d.lugar : 'ambos', dias: [2, 3, 4, 5].includes(Number(d.dias)) ? Number(d.dias) : 3 };
 }
 // Objetivo en palabras del paciente (campo «objg») → perder grasa, ganar músculo, glúteo o salud general
-// Riesgo por promedio: cintura/talla de 0,5 o más, o IMC desde 27, suele pedir bajar grasa aunque el paciente no lo diga
+// Riesgo por promedio: cintura/altura de 0,5 o más, o IMC desde 27, suele pedir bajar grasa aunque el paciente no lo diga
 const ict = d => { const c = Number(d.cint), t = Number(d.talla); return c > 0 && t > 0 ? c / t : null; };
 const riesgo = d => { const r = ict(d), i = imc(d); return (r !== null && r >= 0.5) || (i !== null && i >= 27); };
 function objetivo(d) {
@@ -104,7 +104,7 @@ function armar(dias, lugar, d, p) {
   });
   if (lim.length) aj.push(`Molestias que describió (${lim.map(z => z.label.toLowerCase()).join(', ')}): se evitaron los ejercicios que más las cargan. Revisa con el paciente.`);
   if (sinImpacto) aj.push('Bajo impacto: sin saltos, trote ni zancadas con salto; el cardio es de bajo impacto.');
-  if (obj.implicito) aj.push(`Por sus medidas${ict(d) !== null ? ' (cintura/talla ' + ict(d).toFixed(2).replace('.', ',') + ')' : ''} se priorizó bajar grasa y mejorar la salud metabólica: confírmalo con el paciente.`);
+  if (obj.implicito) aj.push(`Por sus medidas${ict(d) !== null ? ' (cintura/altura ' + ict(d).toFixed(2).replace('.', ',') + ')' : ''} se priorizó bajar grasa y mejorar la salud metabólica: confírmalo con el paciente.`);
   if (obj.perder) aj.push('Objetivo de bajar grasa: series de más repeticiones, descansos cortos (45 a 60 s) y cardio al final de cada sesión.');
   else if (obj.musculo) aj.push('Objetivo de ganar músculo: compuestos pesados primero, 6 a 10 repeticiones; sube la carga cuando completes todas las series.');
   if (obj.gluteo) aj.push('Pidió trabajar el glúteo: se agregó un ejercicio de glúteo extra.');
