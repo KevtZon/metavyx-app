@@ -330,6 +330,10 @@ function createApp(o = {}) {
       const s = session(req); if (!s) return json(res, 401, { error: 'Inicia sesión' });
       return json(res, 200, { role: s.role, email: s.email, name: s.name, must_change: !!s.must_change });
     }
+    if (m === 'GET' && p === '/api/users') { // lista de cuentas del equipo (sin claves)
+      const s = need(req, res, ADM); if (!s) return;
+      return json(res, 200, { users: all("select id,role,email,name,must_change,created_at from users where role in ('equipo','asesor','admin') order by id") });
+    }
     if (m === 'POST' && p === '/api/users') { // solo el equipo crea cuentas del equipo y asesores
       const s = need(req, res, ADM); if (!s) return;
       const email = normEmail(b.email);

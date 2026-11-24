@@ -50,3 +50,11 @@ test('vista general: cada paciente trae su cardio (solo datos deportivos) y ning
     for (const prohibido of ['peso', 'med', 'dosis', 'flags_detail', 'data']) assert.ok(!(prohibido in p), 'sin ' + prohibido);
   }
 });
+
+test('cuentas: la Administrativa lista y crea cuentas; los demás no', async () => {
+  const a = await boot(), doc = await staff(a, 'equipo', 'doc@metavyx.co'), adm = await staff(a, 'admin', 'adm@metavyx.co');
+  assert.equal((await a.call('GET', '/api/users', null, doc)).status, 403);
+  const l = await a.call('GET', '/api/users', null, adm); assert.equal(l.status, 200); assert.equal(l.d.users.length, 2); assert.ok(!JSON.stringify(l.d).includes('pw_hash'));
+  const c = await a.call('POST', '/api/users', { role: 'asesor', email: 'nuevo@metavyx.co', name: 'Nuevo' }, adm); assert.equal(c.status, 201); assert.ok(c.d.tempPassword);
+  assert.equal((await a.call('POST', '/api/users', { role: 'asesor', email: 'nuevo@metavyx.co' }, adm)).status, 409);
+});

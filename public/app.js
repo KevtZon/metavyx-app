@@ -508,7 +508,7 @@ async function teamHome(u) {
   const pyc = adm ? await api('/api/payments') : { ok: false }, nPay = pyc.ok ? pyc.d.pending : 0;
   T.nPay = nPay; T.nOpen = nOpen;
   const tabs = adm
-    ? [['_a', 'Espacio administrativo'], ['pagos', 'Pagos', nPay], ['alertas', 'Alertas', nOpen], ['descuentos', 'Descuentos'], ['ajustes', 'Ajustes'], ['actividad', 'Actividad']]
+    ? [['_a', 'Espacio administrativo'], ['pagos', 'Pagos', nPay], ['alertas', 'Alertas', nOpen], ['descuentos', 'Descuentos'], ['ajustes', 'Ajustes'], ['cuentas', 'Cuentas del equipo'], ['actividad', 'Actividad']]
     : doc
       ? [['_a', 'Espacio de la doctora'], ['ingresos', 'Pacientes'], ['alertas', 'Alertas', nOpen], ['_b', 'Equipo'], ['general', 'Vista general']]
       : [['_a', 'Espacio del entrenador'], ['ingresos', 'Mis pacientes'], ['_b', 'Equipo'], ['general', 'Vista general']];
@@ -524,6 +524,7 @@ async function teamHome(u) {
   if (T.tab === 'alertas') return alertsView(u, ac.ok ? ac.d.alerts : []);
   if (T.tab === 'descuentos') return discountsView();
   if (T.tab === 'ajustes') return settingsView();
+  if (T.tab === 'cuentas') return accountsView();
   return activityView();
 }
 // Vista general: consulta de ambos espacios, sin ningún botón de guardar, editar o borrar
@@ -777,6 +778,17 @@ async function backupBox() {
   <p class="${old ? 'err' : 'ok-t'}">${d.last_download ? 'Última descarga: ' + esc(f(d.last_download)) : 'Aún no has descargado ningún respaldo.'}${old ? ' Se recomienda descargar uno cada semana.' : ''}</p>
   <a href="/api/backup/download"><button type="button">Descargar respaldo ahora</button></a>
   <p class="note" style="margin-top:12px">Copia automática diaria dentro del servidor (últimas 7, solo base de datos): ${d.auto.length ? d.auto.map(x => esc(f(x.ts))).join(' · ') : 'aún no hay.'}</p>`;
+}
+async function accountsView(msg, bad, temp) {
+  const r = await api('/api/users'); if (!r.ok) return;
+  const RN = { equipo: 'Doctora', asesor: 'Entrenador', admin: 'Administrativa' };
+  $('tv').innerHTML = `<div class="card"><h2>Cuentas del equipo</h2><div class="tw"><table class="stack"><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Estado</th></tr>${r.d.users.map(x => `<tr><td>${esc(x.name || '—')}</td><td>${esc(x.email)}</td><td>${RN[x.role]}</td><td>${x.must_change ? 'Debe cambiar su clave' : 'Activa'}</td></tr>`).join('')}</table></div></div>
+  <div class="card" style="margin-top:14px"><h3 style="margin-top:0">Agregar una persona</h3><label for="ua-n">Nombre</label><input id="ua-n" autocomplete="off"><label for="ua-e">Correo</label><input id="ua-e" type="email" inputmode="email" autocapitalize="none" autocomplete="off"><label for="ua-r">Rol</label><select id="ua-r"><option value="asesor">Entrenador</option><option value="equipo">Doctora</option><option value="admin">Administrativa</option></select><button id="ua-b">Crear cuenta</button>${msg ? `<p class="${bad ? 'err' : 'ok-t'}" role="status">${esc(msg)}</p>` : ''}${temp ? `<p class="note">Clave temporal (se muestra una sola vez; deberá cambiarla al entrar): <b>${esc(temp)}</b></p>` : ''}</div>`;
+  $('ua-b').onclick = async () => {
+    const x = await api('/api/users', { name: $('ua-n').value.trim(), email: $('ua-e').value.trim(), role: $('ua-r').value });
+    if (!x.ok) return accountsView(x.d?.error || 'No se pudo crear', true);
+    accountsView('Cuenta creada.', false, x.d.tempPassword);
+  };
 }
 async function activityView() {
   const a = await api('/api/audit'); if (!a.ok) return;
