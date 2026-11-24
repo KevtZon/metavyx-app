@@ -13,7 +13,7 @@ function makeMailer(env) {
       return;
     }
     outbox.push({ to, subject, text }); // solo desarrollo
-    if (env.NODE_ENV !== 'production' && !env.QUIET) console.log(`[correo de desarrollo] para ${to}: ${text}`);
+    if ((env.NODE_ENV !== 'production' || env.MAIL_LOG === '1') && !env.QUIET) console.log(`[correo de desarrollo] para ${to}: ${text}`);
   }
   return { send, outbox };
 }
