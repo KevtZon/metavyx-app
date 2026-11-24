@@ -107,3 +107,19 @@ test('equipo: dispositivo de confianza por 30 días y revocación', async () => 
   assert.ok(!(await a.call('POST', '/api/auth/team/login', { email: 'dev@metavyx.co', password: 'una-clave-larga-y-segura-1' }, dev)).d.trusted, 'tras revocar vuelve a pedir el código');
   a.close();
 });
+
+test('equipo sin segundo paso (TEAM_2FA=0): entra con correo y contraseña, y el cambio obligatorio sigue', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mvx-'));
+  const app = createApp({ env: { APP_KEY: 'cd'.repeat(32), DATA_DIR: dir, QUIET: '1', TEAM_2FA: '0' } });
+  await new Promise(r => app.server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${app.server.address().port}`;
+  const call = async (p, body, cookie) => { const r = await fetch(base + p, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, body: body ? JSON.stringify(body) : undefined }); const sc = r.headers.getSetCookie(); return { status: r.status, d: await r.json().catch(() => ({})), cookie: sc.length ? sc.map(x => x.split(';')[0]).join('; ') : null }; };
+  const t = await addUser(app.db, { role: 'equipo', email: 'dra@ejemplo.com' });
+  assert.equal((await call('/api/auth/team/login', { email: 'dra@ejemplo.com', password: 'mala' })).status, 401, 'contraseña mala sigue fallando');
+  const ok = await call('/api/auth/team/login', { email: 'dra@ejemplo.com', password: t.tempPassword });
+  assert.equal(ok.status, 200); assert.ok(ok.cookie); assert.equal(ok.d.must_change, true);
+  assert.equal((await call('/api/patients', null, ok.cookie)).status, 403, 'hasta cambiar la contraseña no se usa nada');
+  const ch = await call('/api/auth/password', { current: t.tempPassword, new: 'una-contrasena-larga-1' }, ok.cookie);
+  assert.equal(ch.status, 200);
+  app.server.close(); app.db.close();
+});

@@ -275,9 +275,9 @@ function createApp(o = {}) {
       }
       run('update users set failed=0 where id=?', u.id);
       const dv = cookies(req).mvd; // dispositivo de confianza: omite el código del celular
-      if (u.totp_on && !u.must_change && dv && get('select 1 x from devices where token_hash=? and user_id=? and expires>?', S.sha(dv), u.id, now())) {
-        startSession(u, ip, res); audit(u.id, 'login_ok', email, ip, { trusted: true });
-        return json(res, 200, { ok: true, trusted: true, user: { role: u.role, email }, must_change: false });
+      if (env.TEAM_2FA === '0' || (u.totp_on && !u.must_change && dv && get('select 1 x from devices where token_hash=? and user_id=? and expires>?', S.sha(dv), u.id, now()))) {
+        startSession(u, ip, res); audit(u.id, 'login_ok', email, ip, { trusted: true, sin2fa: env.TEAM_2FA === '0' });
+        return json(res, 200, { ok: true, trusted: true, user: { role: u.role, email }, must_change: !!u.must_change });
       }
       const pend = S.rnd(); run('insert into pending(id,user_id,created,expires) values(?,?,?,?)', S.sha(pend), u.id, now(), now() + 5 * 60e3);
       const out = { pending: pend, setup: !u.totp_on, must_change: !!u.must_change };

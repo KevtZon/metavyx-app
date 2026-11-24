@@ -101,3 +101,6 @@ Sistema de diseño nuevo en `public/style.css` (ver `DESIGN.md`): tokens, escala
 - `docs/ACTIVAR-WOMPI.md` + `scripts/probar-wompi.js` (evento firmado de prueba), `docs/DESPLIEGUE-DOMINIO.md` + `Dockerfile`, `docs/PRUEBA-EN-CELULAR.md`, `docs/SEGURIDAD-Y-LEGAL.md`.
 - WhatsApp: los números se normalizan al guardar (10 dígitos que empiezan por 3 → prefijo 57) y se exigen 10 dígitos o más.
 - Plantillas de rutina por promedios: cintura/talla ≥ 0,5 o IMC ≥ 27 sin objetivo declarado prioriza bajar grasa (con aviso para confirmar); cardio de 15/20/25 min según nivel; tope de ejercicios por sesión según nivel y días; el nivel alto suma un ejercicio en el primer grupo.
+
+### Segundo paso del equipo (`TEAM_2FA`)
+Por defecto el equipo entra con contraseña + código de la app autenticadora (con la casilla «confiar en este dispositivo 30 días»). Con `TEAM_2FA=0` entra solo con correo y contraseña (las contraseñas siguen con mínimo 12 caracteres, bloqueo tras 5 intentos y cambio obligatorio de la temporal). Decisión del titular; para datos reales se recomienda dejarlo activo.
