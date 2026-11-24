@@ -802,7 +802,13 @@ function createApp(o = {}) {
 module.exports = { createApp };
 
 if (require.main === module) {
-  const { server } = createApp();
+  const { server, db } = createApp();
+  // SOLO PRUEBAS (hosting sin disco): crea cuentas del equipo al arrancar si faltan. Quita estas variables al pasar a producción.
+  const bp = process.env.BOOTSTRAP_PASSWORD;
+  if (bp) for (const [role, key] of [['equipo', 'BOOTSTRAP_EQUIPO'], ['asesor', 'BOOTSTRAP_ASESOR']]) {
+    const em = String(process.env[key] || '').trim().toLowerCase();
+    if (em && !db.prepare('select 1 from users where email=?').get(em)) require('./db').addUser(db, { role, email: em, name: process.env[key + '_NOMBRE'] || '', password: bp }).then(() => console.log('Cuenta de prueba creada:', role, em));
+  }
   const port = process.env.PORT || 3000;
   server.listen(port, () => { console.log(`Metavyx en http://localhost:${port}`); if (!SG.APROBADA && !process.env.QUIET) console.warn('AVISO: la guía de síntomas (src/sintomas.js) está en BORRADOR pendiente de aprobación médica. Revísala con tu médica antes de recibir pacientes reales.'); });
 }
