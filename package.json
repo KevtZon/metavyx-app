@@ -1,0 +1,12 @@
+{
+  "name": "metavyx-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Plataforma web de Metavyx (paso 1: base de datos, usuarios, roles e inicio de sesión)",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js",
+    "key": "node scripts/gen-key.js"
+  }
+}
