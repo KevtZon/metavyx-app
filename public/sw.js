@@ -1,6 +1,6 @@
 // Service worker mínimo: permite instalar la app y abrir la carcasa sin red.
 // Nunca guarda datos de salud: las llamadas a /api siempre van a la red y no se cachean.
-const V = 'mvx-v16', SHELL = ['/app', '/style.css', '/app.js', '/logo.jpg', '/icon-192.png'];
+const V = 'mvx-v17', SHELL = ['/app', '/style.css', '/app.js', '/logo.jpg', '/icon-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 // Avisos push: el mensaje no trae datos de salud; los detalles se ven al abrir la app.

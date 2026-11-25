@@ -163,3 +163,8 @@ footer{background:var(--dk1);color:#fff;padding:var(--s7) 0 calc(40px + env(safe
   .instrument .dial line{animation:none}
   .drawer{transition:none}.btn:active{transform:none;opacity:.8}
 }
+
+/* El nombre en su tipografía reemplaza al logotipo en la barra superior y el menú */
+.brand{display:inline-flex;align-items:center;min-height:44px;color:var(--ink);text-decoration:none}
+.brand .wordmark{font-size:1rem;letter-spacing:.42em;font-weight:500}
+.dhead .wordmark{font-size:.95rem;color:var(--ink)}
