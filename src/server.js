@@ -221,6 +221,18 @@ function createApp(o = {}) {
     run('update sessions set last=? where id=?', n, s.id); return s;
   }
   // exige sesión (y rol); si la cuenta debe cambiar su contraseña, solo permite hacerlo
+  // Contraseña de paciente: fácil de recordar, pero no adivinable (largo 8+, sin las más comunes ni datos propios)
+  const COMUN = new Set(['12345678', '123456789', '1234567890', '123456', 'password', 'contrasena', 'contraseña', 'qwertyui', 'qwerty', 'abc12345', 'abcd1234', 'iloveyou', 'metavyx', 'colombia', 'admin', 'clave', 'bienvenido', 'minombre', 'futbol', 'te amo', 'teamo', '11111111', '00000000', 'dragon', 'monkey', 'letmein', 'welcome']);
+  const weakPw = (pw, { email = '', nombre = '', doc = '' } = {}) => {
+    const x = pw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''), base = x.replace(/[\d\s._-]+$/g, '');
+    if (pw.length < 8) return 'Usa al menos 8 caracteres. Por ejemplo, dos o tres palabras que recuerdes, como el nombre de tu mascota y tu barrio.';
+    if (pw.length > 128) return 'La contraseña es demasiado larga.';
+    if (COMUN.has(x) || COMUN.has(base) || /^(.)\1+$/.test(x) || '0123456789'.includes(x) || '9876543210'.includes(x)) return 'Esa contraseña es muy fácil de adivinar. Prueba con dos o tres palabras que recuerdes.';
+    const loc = String(email).split('@')[0].toLowerCase().replace(/[^a-z0-9]/g, ''), dn = String(doc).replace(/\D/g, '');
+    if ((loc.length >= 4 && x.replace(/[^a-z0-9]/g, '').includes(loc)) || (dn.length >= 5 && x.includes(dn))) return 'No uses tu correo ni tu documento en la contraseña. Prueba con algo que solo tú recuerdes.';
+    for (const t of String(nombre).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/\s+/)) if (t.length >= 4 && base === t) return 'No uses solo tu nombre. Agrégale algo que solo tú recuerdes.';
+    return null;
+  };
   function need(req, res, roles, allowMust) {
     const s = session(req);
     if (!s) { json(res, 401, { error: 'Inicia sesión' }); return null; }
@@ -265,7 +277,28 @@ function createApp(o = {}) {
       let u = get('select * from users where email=?', email);
       if (!u) { run('insert into users(role,email,created_at) values(?,?,?)', 'paciente', email, now()); u = get('select * from users where email=?', email); audit(u.id, 'patient_created', email, ip); }
       if (u.role !== 'paciente' || !u.active) return json(res, 401, { error: 'Código inválido o vencido' });
-      startSession(u, ip, res); audit(u.id, 'login_ok', email, ip); return json(res, 200, { ok: true, user: { role: u.role, email } });
+      startSession(u, ip, res); audit(u.id, 'login_ok', email, ip); return json(res, 200, { ok: true, user: { role: u.role, email }, has_password: !!u.pw_hash });
+    }
+    if (m === 'POST' && p === '/api/auth/patient/login') { // entrar con correo y contraseña (la que el paciente creó tras su primer código)
+      const email = normEmail(b.email);
+      if (!hit('pl:' + ip, 20, 6e5)) return json(res, 429, { error: 'Demasiados intentos. Espera unos minutos.' });
+      const u = get("select * from users where email=? and role='paciente'", email), locked = u && u.locked_until > now();
+      const ok = await S.verifyPw(String(b.password || ''), u && u.pw_hash ? u.pw_hash : S.DUMMY) && u && u.pw_hash && u.active && !locked;
+      if (!ok) {
+        if (u && !locked) { const f = u.failed + 1; run('update users set failed=?,locked_until=? where id=?', f >= 5 ? 0 : f, f >= 5 ? now() + 15 * 60e3 : u.locked_until, u.id); }
+        audit(u && u.id, 'login_fail', email, ip, locked ? { locked: true } : undefined);
+        return json(res, 401, { error: 'Correo o contraseña incorrectos, o cuenta bloqueada unos minutos. Si no la recuerdas, pide un código.' });
+      }
+      run('update users set failed=0 where id=?', u.id); startSession(u, ip, res); audit(u.id, 'login_ok', email, ip, { clave: true });
+      return json(res, 200, { ok: true, user: { role: u.role, email } });
+    }
+    if (m === 'POST' && p === '/api/auth/patient/password') { // crear o cambiar la contraseña, con la sesión ya iniciada por código
+      const s = need(req, res, ['paciente']); if (!s) return;
+      const u = get('select * from users where id=?', s.user_id), pr = profileOf(s.user_id), d = (pr && pr.data) || {};
+      const bad = weakPw(String(b.new || ''), { email: u.email, nombre: d.nombre, doc: d.doc });
+      if (bad) return json(res, 400, { error: bad });
+      run('update users set pw_hash=?,failed=0,locked_until=0 where id=?', await S.hashPw(String(b.new)), u.id);
+      audit(u.id, 'patient_password_set', u.email, ip); return json(res, 200, { ok: true });
     }
     if (m === 'POST' && p === '/api/auth/team/login') {
       const email = normEmail(b.email);

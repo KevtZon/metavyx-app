@@ -123,3 +123,28 @@ test('equipo sin segundo paso (TEAM_2FA=0): entra con correo y contraseña, y el
   assert.equal(ch.status, 200);
   app.server.close(); app.db.close();
 });
+
+test('paciente: crea contraseña tras el primer código y luego entra con ella; se bloquea tras 5 fallos', async () => {
+  const a = await boot(), em = 'ana.gomez@ejemplo.com';
+  await a.call('POST', '/api/auth/patient/request', { email: em });
+  const v = await a.call('POST', '/api/auth/patient/verify', { email: em, code: lastCode(a) });
+  assert.equal(v.status, 200); assert.equal(v.d.has_password, false);
+  assert.equal((await a.call('POST', '/api/auth/patient/password', { new: 'x' })).status, 401, 'sin sesión no crea clave');
+  for (const mala of ['corta', '12345678', 'password', 'anagomez2024', 'pajaro']) assert.equal((await a.call('POST', '/api/auth/patient/password', { new: mala }, v.cookie)).status, 400, mala);
+  assert.equal((await a.call('POST', '/api/auth/patient/password', { new: 'pajaro1234' }, v.cookie)).status, 200, 'una clave fácil pero no común sí pasa');
+  const l = await a.call('POST', '/api/auth/patient/login', { email: em, password: 'pajaro1234' });
+  assert.equal(l.status, 200); assert.ok(l.cookie); assert.equal((await a.call('GET', '/api/me', null, l.cookie)).d.role, 'paciente');
+  assert.equal((await a.call('POST', '/api/auth/patient/login', { email: 'nadie@ejemplo.com', password: 'pajaro1234' })).status, 401);
+  for (let i = 0; i < 5; i++) assert.equal((await a.call('POST', '/api/auth/patient/login', { email: em, password: 'incorrecta' + i })).status, 401);
+  assert.equal((await a.call('POST', '/api/auth/patient/login', { email: em, password: 'pajaro1234' })).status, 401, 'bloqueada 15 minutos');
+  // recuperación: el código sigue funcionando y deja crear otra clave
+  await a.call('POST', '/api/auth/patient/request', { email: em });
+  const v2 = await a.call('POST', '/api/auth/patient/verify', { email: em, code: lastCode(a) });
+  assert.equal(v2.status, 200); assert.equal(v2.d.has_password, true);
+  assert.equal((await a.call('POST', '/api/auth/patient/password', { new: 'nube tomate cerro' }, v2.cookie)).status, 200);
+  assert.equal((await a.call('POST', '/api/auth/patient/login', { email: em, password: 'nube tomate cerro' })).status, 200, 'la nueva clave desbloquea la cuenta');
+  // las cuentas del equipo no entran por la puerta de pacientes
+  await addUser(a.db, { role: 'equipo', email: 'doc@metavyx.co', password: 'una-clave-larga-y-segura-1' });
+  assert.equal((await a.call('POST', '/api/auth/patient/login', { email: 'doc@metavyx.co', password: 'una-clave-larga-y-segura-1' })).status, 401);
+  a.close();
+});
