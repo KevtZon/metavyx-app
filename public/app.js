@@ -505,6 +505,7 @@ function bindTabs(u) {
 /* ================= EQUIPO ================= */
 const T = { tab: 'ingresos', sel: null, nPay: 0, nOpen: 0, ptab: null, ro: false };
 async function teamHome(u) {
+  document.body.classList.toggle('coach', u.role === 'asesor'); // solo visual: el espacio del Entrenador va en verde azulado
   $app.classList.remove('authm', 'wide'); $app.classList.add('shellm'); document.body.classList.remove('lg'); // ancho completo desde el primer instante: sin saltos al cambiar de sección
   const doc = u.role === 'equipo', adm = u.role === 'admin'; // «equipo» = Doctora, «asesor» = Entrenador, «admin» = Administrativa
   const ac = doc || adm ? await api('/api/alerts') : { ok: false }, nOpen = ac.ok ? ac.d.open : 0;
