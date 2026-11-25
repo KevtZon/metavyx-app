@@ -1,13 +1,18 @@
-.steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:22px}
-.st{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;break-inside:avoid}
-section.alt .st{background:var(--bg)}
+/* Guía de instalación (/instalar): usa la base de inicio.css; solo agrega los pasos ilustrados */
+body.land>section:not(.hero){padding:var(--s6) 0}
+body.land>section.alt{background:var(--card);box-shadow:0 1px 0 var(--line),0 -1px 0 var(--line)}
+body.land>section h2{font:620 clamp(1.5rem,4.6vw,2rem)/1.15 var(--display);letter-spacing:-.025em;margin:0 0 var(--s5)}
+.steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:var(--s5)}
+.st{background:var(--card);border:0;box-shadow:var(--sh-1),inset 0 0 0 1px var(--line);border-radius:var(--r-lg);padding:var(--s4);break-inside:avoid}
+section.alt .st{background:var(--surface-2)}
 .fig{position:relative;max-width:190px;margin:0 auto 10px}.phone{width:100%;height:auto;display:block}
-.num{position:absolute;top:-6px;left:-6px;width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,var(--tile1),var(--tile2));color:#fff;display:flex;align-items:center;justify-content:center;font:500 1rem Jost,sans-serif;border:2px solid var(--card)}
-.st h3{margin:.4rem 0 .3rem;font:500 1.02rem Jost,sans-serif}.st p{margin:0;color:var(--mute);font-size:.92rem}
-.warn{background:var(--card);border-left:4px solid #E08A1E;padding:12px 14px;border-radius:8px;margin:0 0 20px}
-h3.opt{font:500 1.1rem Jost,sans-serif;margin:28px 0 12px;color:var(--acc)}.sm2{font-size:1rem}
-section#android,section#iphone{scroll-margin-top:64px}
+.num{position:absolute;top:-6px;left:-6px;width:32px;height:32px;border-radius:50%;background:var(--ink);color:#fff;display:flex;align-items:center;justify-content:center;font:600 .9rem/1 var(--mono);border:2px solid var(--card)}
+.st h3{margin:.4rem 0 .3rem;font:600 1.02rem/1.3 var(--display)}.st p{margin:0;color:var(--mute);font-size:.92rem}
+.warn{background:var(--card);border:0;box-shadow:inset 3px 0 0 var(--amber),inset 0 0 0 1px var(--line);padding:12px 14px;border-radius:var(--r-md);margin:0 0 20px}
+h3.opt{font:600 1.1rem/1.3 var(--display);margin:28px 0 12px;color:var(--acc-d)}.sm2{font-size:1rem}
+section#android,section#iphone{scroll-margin-top:72px}
 .box+.box{margin-top:12px}
 @media print{.nav{position:static}.btn{border:1px solid var(--acc)}body.land{background:#fff;color:#111}.st,.box,.warn{background:#fff!important}section{padding:24px 0}.hero{padding:24px 0}}
 
-@media(max-width:899px){.links{display:flex;gap:14px;align-items:center}.links a:not(.btn){font-size:.9rem}}
+/* en /instalar no hay menú lateral: los enlaces quedan visibles en cualquier ancho */
+@media(max-width:1023px){.links{display:flex;gap:14px;align-items:center}.links a:not(.btn){font-size:.9rem}}
