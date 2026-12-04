@@ -2,7 +2,7 @@
   "name": "metavyx-app",
   "version": "0.1.0",
   "private": true,
-  "description": "Plataforma web de Metavyx (paso 1: base de datos, usuarios, roles e inicio de sesión)",
+  "description": "Plataforma web de Metavyx: seguimiento mensual de salud metabólica (pacientes, equipo médico, entrenador y administración)",
   "engines": { "node": ">=22.13" },
   "scripts": {
     "start": "node src/server.js",

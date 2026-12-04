@@ -24,3 +24,10 @@ test('rutina del coach: días y ejercicios se limpian y validan; el texto libre 
   assert.ok(F.cleanPlan('coach', { dias: 'x' }).error);
   assert.equal(F.cleanPlan('medico', { foco: 'x', dias: [{ n: 'x', e: [] }] }).data.dias, undefined, 'el plan médico no lleva rutina');
 });
+
+test('días hábiles: festivos de 2027 (Semana Santa y puentes) descuentan plazo', () => {
+  const D = require('../src/dates');
+  const fin = (y, m, d, n) => new Date(D.endOfBusinessDay(Date.UTC(y, m - 1, d, 15), n) - 5 * 3600e3).toISOString().slice(0, 10);
+  assert.equal(fin(2027, 3, 24, 3), '2027-03-31', 'jueves y viernes santo no cuentan: 29, 30 y 31 de marzo');
+  assert.equal(fin(2027, 1, 8, 2), '2027-01-13', 'el lunes 11 de enero (Reyes) no cuenta: 12 y 13');
+});
