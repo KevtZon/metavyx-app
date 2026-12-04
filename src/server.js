@@ -501,7 +501,7 @@ function createApp(o = {}) {
       const s = need(req, res, ['paciente']); if (!s) return;
       const cfg = settings(), can = (cfg.canales || [])[0] || {};
       return json(res, 200, { tipos: SG.SINT.map(x => ({ id: x.id, nombre: x.nombre, libre: !!x.libre })), alarma: F.SYM, lugares: F.LUGARES, meds: F.MEDS,
-        medico: { wa: String(cfg.medico_wa || can.num || ''), nom: cfg.medico_nom || can.nom || 'tu médica' }, urgencias: SG.URGENCIAS, general: SG.GENERAL });
+        medico: { wa: String(cfg.medico_wa || can.num || ''), nom: cfg.medico_nom || can.nom || 'tu médica' }, urgencias: SG.URGENCIAS, general: SG.GENERAL, guia: SG.GUIA });
     }
     if (m === 'POST' && p === '/api/aplicacion') {
       const s = need(req, res, ['paciente']); if (!s) return;

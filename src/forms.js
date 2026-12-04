@@ -4,7 +4,7 @@
 const MEDS = [['tirz', 'Tirzepatida'], ['sema', 'Semaglutida'], ['reta', 'Retatrutida']];
 // Para leer fichas antiguas (ya no se ofrecen pero siguen siendo valores válidos).
 // En el ingreso además se ofrece «Ningún medicamento» (aún no usa ninguno). No sirve para registrar aplicaciones.
-const MEDS_ING = [...MEDS, ['ninguno', 'Ningún medicamento']];
+const MEDS_ING = [...MEDS, ['ninguno', 'Ningún medicamento'], ['otros', 'Otros…']]; // «Otros…»: la persona escribe cuál medicamento usa (med_otro)
 const MEDS_ALL = [...MEDS_ING, ['lira', 'Liraglutida'], ['otro', 'Otro medicamento aprobado'], ['noap', 'Research Peptides (retatrutide, GHK-Cu)']];
 const NOAPROBADOS = ['reta', 'noap'];
 const EXC = ['Embarazo, lactancia o planificación de embarazo', 'Antecedente personal o familiar de carcinoma medular de tiroides o NEM tipo 2', 'Pancreatitis, enfermedad biliar activa, gastroparesia o enfermedad renal avanzada', 'Diabetes tipo 1, o uso de insulina o sulfonilureas', 'Retinopatía diabética activa', 'Trastorno de la conducta alimentaria actual o previo relevante', 'Enfermedad cardiovascular inestable'];
@@ -27,7 +27,7 @@ const QS = [['edad', 'Edad', 'rango'], ['tiempo', '¿Cuánto tiempo llevas entre
 
 const RANGE = { peso: [20, 400], talla: [100, 250], cint: [30, 250] };
 const BOOL = new Set(['n_mail', 'n_sms', 'n_wa', ...EXC.map((_, i) => 'x' + i), ...PQ.map((_, i) => 'q' + i)]);
-const TEXT = { nombre: 120, doc: 30, cel: 20, dosis: 200, obj: 1000, tiempo: 100, dur: 100, pat: 1500, comidas: 1500, suplq: 300, psi: 1500, ocup: 500, objg: 1500 };
+const TEXT = { nombre: 120, doc: 30, cel: 20, dosis: 200, med_otro: 100, obj: 1000, tiempo: 100, dur: 100, pat: 1500, comidas: 1500, suplq: 300, psi: 1500, ocup: 500, objg: 1500 };
 const ENUM = { med: MEDS_ALL.map(m => m[0]), nivel: NIVELES.map(n => n[0]), supl: ['si', 'no'] };
 
 // Pasos (empiezan en 0). fields = lo que acepta cada paso; consents = aceptaciones que pide; req = obligatorios.
@@ -35,7 +35,7 @@ const STEPS = [
   { t: 'Bienvenida y privacidad', fields: [], consents: ['datos'], need: () => ['datos'] },
   { t: 'Consentimiento informado', fields: [], consents: ['inf'], need: () => ['inf'] },
   { t: 'Tus datos', fields: ['nombre', 'doc', 'nac', 'cel', 'n_mail', 'n_sms', 'n_wa'], consents: ['notif', 'coach'], req: ['nombre', 'doc', 'cel'], need: () => ['notif', 'coach'], extra: d => (d.n_mail || d.n_sms || d.n_wa) ? null : 'Elige al menos un canal para recibir avisos' },
-  { t: 'Medidas y tratamiento actual', fields: ['peso', 'talla', 'cint', 'med', 'dosis'], consents: ['lim'], req: ['peso', 'talla', 'med'], need: d => NOAPROBADOS.includes(d.med) ? ['lim'] : [] },
+  { t: 'Medidas y tratamiento actual', fields: ['peso', 'talla', 'cint', 'med', 'med_otro', 'dosis'], consents: ['lim'], req: ['peso', 'talla', 'med'], need: d => NOAPROBADOS.includes(d.med) ? ['lim'] : [], extra: d => d.med === 'otros' && !String(d.med_otro || '').trim() ? 'Escribe el nombre del medicamento que usas' : '' },
   { t: 'Antecedentes', fields: EXC.map((_, i) => 'x' + i), consents: [], need: () => [] },
   { t: 'Actividad física', fields: ['nivel', 'obj', ...PQ.map((_, i) => 'q' + i)], consents: [], req: ['nivel'], need: () => [] },
   // 'coach' se pide aquí solo si la persona venía de la versión anterior y aún no lo había aceptado
@@ -62,6 +62,7 @@ function cleanFields(fields, input) {
     data[k] = v.trim().slice(0, TEXT[k] || 200);
   }
   if (data.med === 'ninguno') delete data.dosis; // sin medicamento no hay dosis
+  if (data.med && data.med !== 'otros') data.med_otro = ''; // el nombre solo aplica a «Otros…»
   return { data };
 }
 // Alertas para el equipo (igual que en el prototipo)
@@ -69,6 +70,7 @@ function flags(d) {
   const f = [];
   EXC.forEach((x, i) => { if (d['x' + i]) f.push(x); });
   if (PQ.some((_, i) => d['q' + i])) f.push('Aptitud para ejercicio por confirmar');
+  if (d.med === 'otros' && d.med_otro) f.push('Usa otro medicamento: ' + d.med_otro + '. Metavyx no ajusta su dosis; la médica debe evaluarlo');
   if (NOAPROBADOS.includes(d.med)) f.push('Usa un producto no aprobado (retatrutida): solo seguimiento de seguridad, sin ajuste de dosis');
   return f;
 }

@@ -157,6 +157,7 @@ const accepted = k => P.consents.some(c => c.kind === k);
 const inp = (k, label, type = 'text', ph = '') => `<label for="f_${k}">${label}</label><input id="f_${k}" data-k="${k}" type="${type}" value="${esc(P.data[k] ?? '')}" placeholder="${esc(ph)}"${type === 'number' ? ' step="any" inputmode="decimal"' : ''}>`;
 const area = (k, label) => `<label for="f_${k}">${label}</label><textarea id="f_${k}" data-k="${k}" rows="3">${esc(P.data[k] ?? '')}</textarea>`;
 const chk = (k, label) => `<label class="chk"><input type="checkbox" data-k="${k}" ${P.data[k] ? 'checked' : ''}><span>${label}</span></label>`;
+const NOMED = m => m === 'ninguno' || m === 'otros'; // sin medicamento semanal que registrar aquí
 const sel = (k, label, opts) => `<label for="f_${k}">${label}</label><select id="f_${k}" data-k="${k}"><option value="">Selecciona</option>${opts.map(([v, t]) => `<option value="${v}" ${P.data[k] === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
 const consent = k => { const c = P.L.consents.find(x => x.kind === k), ok = accepted(k); return `<label class="chk"><input type="checkbox" data-c="${k}" ${ok ? 'checked disabled' : ''}><span>${esc(c.label)}${ok ? ' <em class="note">(aceptado)</em>' : ''}</span></label>`; };
 const doc = (key, open) => { const d = P.L.docs[key]; return `<details ${open ? 'open' : ''}><summary>${esc(d.title)}</summary><div class="legal">${d.html}</div></details>`; };
@@ -166,7 +167,7 @@ function stepBody(i) {
   if (i === 0) return `<p>Vamos paso a paso. Te tomará unos 5 minutos y puedes pausar cuando quieras: lo que guardes queda listo para seguir después.</p><p>Antes de empezar necesitamos tu autorización para tratar tus datos de salud con fines de seguimiento.</p>${doc('politica')}${consent('datos')}`;
   if (i === 1) return `<div class="legal">${P.L.docs.informado.html}</div>${consent('inf')}`;
   if (i === 2) return inp('nombre', 'Nombre completo') + inp('doc', 'Documento de identidad') + inp('nac', 'Fecha de nacimiento', 'date') + inp('cel', 'Celular', 'tel') + `<p class="note">Tu correo de acceso es <b>${esc(P.email)}</b>.</p><p>¿Por dónde quieres recibir avisos?</p>` + chk('n_mail', 'Correo electrónico') + chk('n_sms', 'SMS') + chk('n_wa', 'WhatsApp (una persona del equipo te escribe)') + consent('notif') + consent('coach');
-  if (i === 3) return inp('peso', 'Peso (kg)', 'number') + inp('talla', 'Altura (cm)', 'number') + inp('cint', 'Cintura (cm)', 'number') + sel('med', 'Medicamento que usas', F.meds) + (P.data.med === 'ninguno' ? '<p class="note">Está bien: podrás registrar tu medicamento más adelante si empiezas uno.</p>' : inp('dosis', 'Dosis y fecha de inicio')) + (['noap', 'reta'].includes(P.data.med) ? `<div class="alarm">${esc(P.L.limit)}</div>${consent('lim')}` : '');
+  if (i === 3) return inp('peso', 'Peso (kg)', 'number') + inp('talla', 'Altura (cm)', 'number') + inp('cint', 'Cintura (cm)', 'number') + sel('med', 'Medicamento que usas', F.meds) + (P.data.med === 'otros' ? inp('med_otro', 'Escribe el medicamento que usas') + '<p class="note">Tu médica lo revisará. Por ahora no registramos aplicaciones de este medicamento en la app.</p>' : '') + (P.data.med === 'ninguno' ? '<p class="note">Está bien: podrás registrar tu medicamento más adelante si empiezas uno.</p>' : inp('dosis', 'Dosis y fecha de inicio')) + (['noap', 'reta'].includes(P.data.med) ? `<div class="alarm">${esc(P.L.limit)}</div>${consent('lim')}` : '');
   if (i === 4) return `<p class="note">Marca lo que aplique. Si marcas alguno, tu médica te pedirá una valoración presencial antes de empezar.</p>` + F.exc.map((x, j) => chk('x' + j, esc(x))).join('');
   if (i === 5) return sel('nivel', 'Tu nivel de actividad actual', F.niveles) + F.pq.map((x, j) => chk('q' + j, esc(x))).join('') + area('obj', 'Tus objetivos');
   if (i === 6) return `<div class="alarm">${P.L.docs.alerta.html}</div>${consent('alerta')}${doc('terminos')}${consent('pago')}${consent('inicio')}${accepted('coach') ? '' : consent('coach')}`;
@@ -247,7 +248,7 @@ function patientTabs() {
 
 /* ---- Aplicación del medicamento y síntomas ---- */
 const weekly = logs => logs.filter(l => !l.tipo);
-const SINT_NOM = { cabeza: 'Dolor de cabeza', nauseas: 'Náuseas', mareo: 'Mareo', estrenimiento: 'Estreñimiento', diarrea: 'Diarrea', apetito: 'Poco apetito', otros: 'Otros' };
+const SINT_NOM = { cabeza: 'Dolor de cabeza', nauseas: 'Náuseas', vomito: 'Vómito', mareo: 'Mareo', estrenimiento: 'Estreñimiento', diarrea: 'Diarrea', agriera: 'Agriera, llenura o eructos', cansancio: 'Cansancio', piel: 'Enrojecimiento o picazón donde te inyectas', cabello: 'Caída del cabello', apetito: 'Poco apetito', otros: 'Otros' };
 const LUG_ORDEN = ['abd_izq', 'abd_der', 'muslo_izq', 'muslo_der', 'brazo_izq', 'brazo_der'];
 const LUG_NOM = { abd_izq: 'Abdomen izquierdo', abd_der: 'Abdomen derecho', muslo_izq: 'Muslo izquierdo', muslo_der: 'Muslo derecho', brazo_izq: 'Brazo izquierdo', brazo_der: 'Brazo derecho' };
 const MED_NOM = { tirz: 'Tirzepatida', sema: 'Semaglutida', reta: 'Retatrutida' };
@@ -260,7 +261,7 @@ const primerNombre = () => (P.data && P.data.nombre ? P.data.nombre.split(' ')[0
 function nextAppCard(sinBoton) {
   if (!planActivo()) return '';
   const last = P.logs.find(l => l.tipo === 'aplicacion');
-  if (!last && P.data.med === 'ninguno') return '';
+  if (!last && NOMED(P.data.med)) return '';
   if (!last) return `<div class="card"><h2>Tu primera aplicación</h2><p>Registra cuándo te aplicas tu medicamento y aquí verás cuánto falta para la próxima dosis.</p>${sinBoton ? '' : '<button class="sm" data-pt="aplicacion">Registrar aplicación</button>'}</div>`;
   const next = last.fecha + 7 * 864e5, ms = next - Date.now(), a = Math.abs(ms), d = Math.floor(a / 864e5), h = Math.floor(a % 864e5 / 36e5);
   return `<div class="card"><h2>Próxima aplicación</h2><p class="big">${ms < 0 ? 'Atrasada' : d + ' días ' + h + ' horas'}</p><p class="note">${ms < 0 ? 'Te tocaba el ' + fmt(next) : 'Próxima dosis: ' + fmt(next)} · ${esc(String(last.dosis))} mg · ${esc(MED_NOM[last.med] || '')}</p>${sinBoton ? '' : '<button class="sm" data-pt="aplicacion">Registrar aplicación</button>'}</div>`;
@@ -295,12 +296,13 @@ function vSintomas() {
       + (r.otros ? `<div class="card"><h2>Otros síntomas</h2><p>Tu médica va a revisar lo que escribiste. Ya avisamos al equipo.</p></div>` : '')
       + `<div class="card"><p>${esc(sg.general)}</p><p><b>Si después de seguir estas recomendaciones no mejoras</b>, escríbele a ${esc((sg.medico && sg.medico.nom) || 'tu médica')}.</p>${medicoBtn(nm + 'Quiero consultarte por: ' + (r.nombres || '') + '.', 'Hablar con mi médica')}<button class="alt" id="sn-otro">Registrar otro síntoma</button></div>`;
   }
+  const guiaGlp = (sg.guia || []).length ? `<div class="card"><h2>Tu medicamento GLP-1: molestias frecuentes y cómo manejarlas</h2><p class="note">Guía de tu médica. Toca cada tema para abrirlo.</p>${sg.guia.map(g => `<details ${g.alarma ? 'class="alarm"' : ''}><summary>${esc(g.t)}</summary>${g.intro ? `<p>${esc(g.intro)}</p>` : ''}<ul class="ul">${g.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>${g.cierre ? `<p>${esc(g.cierre)}</p>` : ''}</details>`).join('')}</div>` : '';
   const est = sintEstado(), hist = P.logs.filter(l => l.tipo === 'sintoma').slice(0, 8), f = P.sform || { tipos: [], alarma: [], otro: '' };
   const PILL = { alarma: ['Señal de alarma', 'warn'], revision: ['La revisa tu médica', ''], abierto: ['Sin seguimiento', ''], mejoro: ['Mejoró', 'ok'], persiste: ['Sigue igual', 'warn'] };
   return `<div class="card"><h2>¿Qué sientes?</h2><p class="note">Elige todo lo que aplique. Te mostramos qué puedes hacer y cuándo consultar.</p><div class="chips">${sg.tipos.map(t => `<label class="cpill"><input type="checkbox" class="st" value="${t.id}" ${f.tipos.includes(t.id) ? 'checked' : ''}><span>${esc(t.nombre)}</span></label>`).join('')}</div><div id="sn-otro-box" ${f.tipos.includes('otros') ? '' : 'hidden'}><label for="sn-otro-t">Cuéntanos qué sientes</label><textarea id="sn-otro-t" rows="3" maxlength="500">${esc(f.otro)}</textarea></div></div>
   <div class="card"><h2>Señales de alarma</h2><p class="note">Si tienes alguna de estas, márcala: te diremos qué hacer de inmediato.</p>${P.sym.map((x, i) => `<label class="chk"><input type="checkbox" class="sa" value="${i}" ${f.alarma.includes(i) ? 'checked' : ''}><span>${esc(x)}</span></label>`).join('')}</div>
   <button id="sn-go">Ver recomendaciones</button>${P.err ? `<p class="err">${esc(P.err)}</p>` : ''}
-  <div class="card" style="margin-top:14px"><h3>Tus síntomas</h3>${hist.length ? hist.map(l => { const e = est(l), p = PILL[e]; return `<div class="hist"><div><b>${fmt(l.ts)}</b> <span class="pill ${p[1]}">${p[0]}</span><br>${esc(sintNombres(l) || '—')}${l.alarma && l.alarma.length ? '<br><span class="note">' + esc(l.alarma.map(i => P.sym[i]).join('; ')) + '</span>' : ''}</div>${e === 'abierto' ? `<div class="seg2"><p class="note">¿Cómo vas con las recomendaciones?</p><button class="sm" data-seg="${l.id}:mejoro">Ya mejoré</button> <button class="alt sm" data-seg="${l.id}:persiste">Sigo igual</button></div>` : ''}${e === 'persiste' ? medicoBtn(nm + 'Sigo con: ' + sintNombres(l) + '. Ya seguí las recomendaciones de la plataforma y no mejoro.', 'Hablar con mi médica') : ''}</div>`; }).join('') : '<p class="note">Aún no has registrado síntomas.</p>'}</div>`;
+  <div class="card" style="margin-top:14px"><h3>Tus síntomas</h3>${hist.length ? hist.map(l => { const e = est(l), p = PILL[e]; return `<div class="hist"><div><b>${fmt(l.ts)}</b> <span class="pill ${p[1]}">${p[0]}</span><br>${esc(sintNombres(l) || '—')}${l.alarma && l.alarma.length ? '<br><span class="note">' + esc(l.alarma.map(i => P.sym[i]).join('; ')) + '</span>' : ''}</div>${e === 'abierto' ? `<div class="seg2"><p class="note">¿Cómo vas con las recomendaciones?</p><button class="sm" data-seg="${l.id}:mejoro">Ya mejoré</button> <button class="alt sm" data-seg="${l.id}:persiste">Sigo igual</button></div>` : ''}${e === 'persiste' ? medicoBtn(nm + 'Sigo con: ' + sintNombres(l) + '. Ya seguí las recomendaciones de la plataforma y no mejoro.', 'Hablar con mi médica') : ''}</div>`; }).join('') : '<p class="note">Aún no has registrado síntomas.</p>'}</div>${guiaGlp}`;
 }
 
 // ---- Cardio, recordatorios y la tarjeta «Hoy» ----
@@ -369,7 +371,7 @@ function heroToday() {
   const st = P.pay.status, r = P.rec || { dias: [1, 3, 5] }, now = new Date(), hoy = now.getDay(), toca = r.dias.includes(hoy);
   const rut = ((P.plan || {}).coach || {}).data, dias = (rut && rut.dias) || [];
   const idx = r.dias.slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).indexOf(hoy), d = toca && dias.length ? dias[idx % dias.length] : null;
-  const last = P.logs.find(l => l.tipo === 'aplicacion'), next = last ? last.fecha + 7 * 864e5 : null, conMed = P.data.med !== 'ninguno';
+  const last = P.logs.find(l => l.tipo === 'aplicacion'), next = last ? last.fecha + 7 * 864e5 : null, conMed = !NOMED(P.data.med);
   const dosis = conMed && (!last || next < Date.now() || sameDay(next, now));
   const hecho = P.logs.some(l => l.tipo === 'cardio' && sameDay(l.fecha || l.ts, now));
   const fecha = now.toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' }), nom = primerNombre();
@@ -381,14 +383,14 @@ function heroToday() {
   return `<div class="hero" data-fx="hoy"><div><p class="eyebrow">${nom ? 'Hola, ' + esc(nom) + ' · ' : ''}${esc(fecha)}</p><h2>${titulo}</h2><p>${texto}</p>${ex}<div class="act">${btn}</div></div><div class="rgd">${ring(dl, 30, String(dl), 'días', 'plan-ring')}<small>Nivel ${st.level} de tu plan</small></div>${PULSE}</div>`;
 }
 function weekStrip() {
-  const ini = semanaIni(), r = P.rec || { dias: [1, 3, 5] }, apps = P.logs.filter(l => l.tipo === 'aplicacion').map(l => l.fecha), next = apps.length ? Math.max(...apps) + 7 * 864e5 : null, conMed = P.data.med !== 'ninguno';
+  const ini = semanaIni(), r = P.rec || { dias: [1, 3, 5] }, apps = P.logs.filter(l => l.tipo === 'aplicacion').map(l => l.fecha), next = apps.length ? Math.max(...apps) + 7 * 864e5 : null, conMed = !NOMED(P.data.med);
   const cells = Array.from({ length: 7 }, (_, i) => { const t = ini + i * 864e5, dw = new Date(t).getDay(), car = P.logs.some(l => l.tipo === 'cardio' && sameDay(l.fecha || l.ts, t)), tr = r.dias.includes(dw), hechaD = apps.some(a => sameDay(a, t)), prox = next && sameDay(next, t);
     return `<div class="wd${sameDay(t, Date.now()) ? ' hoy' : ''}"><small>${DS[dw]}</small><b>${new Date(t).getDate()}</b><div class="mks">${tr ? `<span class="mk${car ? ' on' : ''}"></span>` : ''}${conMed && (hechaD || prox) ? `<span class="mk m${hechaD ? ' on' : ''}"></span>` : ''}</div></div>`; });
   return `<div class="card"><h3 style="margin-top:0">Tu semana</h3><div class="week rv" data-reveal data-fx="semana">${cells.join('')}</div><div class="legend"><span><i class="mk"></i> Día de entreno (relleno si registraste cardio)</span>${conMed ? '<span><i class="mk m"></i> Aplicación</span>' : ''}</div></div>`;
 }
 function metrics() {
   const pts = wpoints(P.logs, P.data.peso), min = cardioSemana(P.logs), ses = P.logs.filter(l => l.tipo === 'cardio' && (l.fecha || l.ts) >= semanaIni()).length;
-  const last = P.logs.find(l => l.tipo === 'aplicacion'), next = last ? last.fecha + 7 * 864e5 : null, conMed = P.data.med !== 'ninguno';
+  const last = P.logs.find(l => l.tipo === 'aplicacion'), next = last ? last.fecha + 7 * 864e5 : null, conMed = !NOMED(P.data.med);
   const peso = pts.length ? (() => { const v = pts[pts.length - 1].v, dl = v - pts[0].v; return `<div class="met" data-fx="m-peso"><small>Peso</small><b><span data-count="${v}" data-dec="1">${fxN(v, 1)}</span><u>kg</u></b>${pts.length > 1 ? `<span class="delta">${dl > 0 ? '+' : ''}${fxN(dl, 1)} kg desde tu ingreso</span>${sparkSvg(pts, 'spark-peso')}` : '<span class="delta">Registra otra semana para ver tu curva</span>'}</div>`; })() : `<div class="met"><small>Peso</small><b>—</b><span class="delta">Aún no tienes registros</span></div>`;
   const car = `<div class="met" data-fx="m-cardio"><small>Cardio esta semana</small><b><span data-count="${min}">${min}</span><u>min</u></b>${bar(min / 150)}<span class="delta">${ses} ${ses === 1 ? 'sesión' : 'sesiones'} · meta de 150 min</span></div>`;
   let ter;
@@ -594,7 +596,7 @@ async function patientDetail(id, u, ro) {
   const r = await api('/api/patients/' + id); if (!r.ok) return;
   const { patient: p, data: d, form: F, flags, consents } = r.d, ent = u.role === 'asesor', doc = !ent && !ro;
   const yes = k => d[k] ? 'Sí' : 'No', row = (l, v) => `<tr><th>${l}</th><td>${v === undefined || v === '' ? '—' : esc(v)}</td></tr>`;
-  const med = ((F.meds_all || F.meds).find(m => m[0] === d.med) || [0, ''])[1], niv = (F.niveles.find(m => m[0] === d.nivel) || [0, ''])[1];
+  const med = d.med === 'otros' ? 'Otros: ' + (d.med_otro || '—') : ((F.meds_all || F.meds).find(m => m[0] === d.med) || [0, ''])[1], niv = (F.niveles.find(m => m[0] === d.nivel) || [0, ''])[1];
   const canEditPlan = !ro;
   const tabs = ro ? [['resumen', 'Resumen'], ['plan', 'Plan y rutina']] : ent ? [['resumen', 'Resumen'], ['entreno', 'Entrenamiento']] : [['resumen', 'Resumen'], ['clinico', 'Clínico'], ['entreno', 'Entrenamiento'], ['registros', 'Registros'], ['pagos', 'Pagos']];
   const cur = (T.ptab && tabs.some(t => t[0] === T.ptab)) ? T.ptab : 'resumen';

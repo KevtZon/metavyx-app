@@ -55,7 +55,7 @@ Paleta **Equilibrada**: grises grafito/plata del logo + verde azulado como acent
 - **Aplicación:** fecha, medicamento, dosis (mg), lugar con sugerencia de rotación, nivel de dolor y notas. En Mi plan aparece la cuenta regresiva a la próxima aplicación (cada 7 días).
 - **Síntomas:** dolor de cabeza, náuseas, mareo, estreñimiento, diarrea, poco apetito y «Otros» (texto libre). Cada uno muestra una explicación, qué hacer y cuándo consultar. El paciente cuenta después si mejoró; si sigue igual se avisa al equipo y se le ofrece escribir a la médica por WhatsApp. «Otros» siempre avisa al equipo.
 - **Señales de alarma:** si el paciente marca una, ve de inmediato la indicación de acudir a urgencias, el botón para escribir a la médica y el equipo recibe una alerta prioritaria.
-- **Los textos de la guía** están en `src/sintomas.js` y son un **BORRADOR pendiente de aprobación médica**: la médica puede editarlos. Mientras `APROBADA` sea `false`, el servidor muestra un aviso al arrancar.
+- **Los textos de la guía** están en `src/sintomas.js` y vienen del documento de la doctora (1 dic 2026) y están aprobados (`APROBADA = true`). La médica puede editarlos en ese archivo.
 - **WhatsApp de la médica:** se configura en Ajustes (equipo) y no es público. Si está vacío se usa el primer canal.
 - Los registros no se pueden modificar (protección de integridad), así que el seguimiento de un síntoma se guarda como un registro nuevo que apunta al original.
 

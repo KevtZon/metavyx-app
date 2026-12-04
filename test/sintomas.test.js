@@ -54,10 +54,10 @@ async function boot() {
   return { a, call, patient, team, admin, ingreso, activar, close: () => { try { a.server.close(); a.db.close(); } catch {} } };
 }
 
-test('medicamentos: tirzepatida, semaglutida, retatrutida o ningún medicamento', async () => {
+test('medicamentos: tirzepatida, semaglutida, retatrutida, ninguno u «Otros…»', async () => {
   const t = await boot();
   const r = await t.call('GET', '/api/legal');
-  assert.deepEqual(r.d.form.meds.map(m => m[0]), ['tirz', 'sema', 'reta', 'ninguno']);
+  assert.deepEqual(r.d.form.meds.map(m => m[0]), ['tirz', 'sema', 'reta', 'ninguno', 'otros']);
   assert.ok(r.d.form.meds_all.some(m => m[0] === 'lira'), 'las fichas antiguas se siguen leyendo');
   assert.deepEqual(F.STEPS[3].need({ med: 'reta' }), ['lim'], 'la retatrutida conserva el consentimiento de limitación');
   assert.deepEqual(F.STEPS[3].need({ med: 'tirz' }), []);
@@ -148,4 +148,24 @@ test('sin plan activo no se registra (pero la guía de urgencias siempre está e
   assert.equal((await t.call('POST', '/api/aplicacion', { med: 'tirz', dosis: 2.5, lugar: 'abd_der' }, c)).status, 403);
   assert.match(SG.URGENCIAS, /urgencias/i);
   t.close();
+});
+
+test('«Otros…»: la persona escribe su medicamento, es obligatorio y se avisa al equipo', () => {
+  const c = F.clean(3, { peso: 80, talla: 170, med: 'otros', med_otro: '  Liraglutida 1,2 mg  ' });
+  assert.equal(c.error, undefined); assert.equal(c.data.med_otro, 'Liraglutida 1,2 mg');
+  assert.ok(F.STEPS[3].extra({ med: 'otros', med_otro: '  ' }), 'sin nombre no avanza');
+  assert.ok(!F.STEPS[3].extra({ med: 'otros', med_otro: 'Liraglutida' }));
+  assert.equal(F.clean(3, { peso: 80, talla: 170, med: 'tirz', med_otro: 'x' }).data.med_otro, '', 'se limpia si cambia de medicamento');
+  assert.ok(F.flags({ med: 'otros', med_otro: 'Liraglutida' }).some(x => x.includes('Liraglutida')));
+  assert.ok(F.cleanAplicacion({ med: 'otros', dosis: 1, lugar: 'abd_izq' }, Date.now()).error, 'no se registran aplicaciones de «otros»');
+});
+
+test('guía de la doctora: contenido aprobado y síntomas nuevos', async () => {
+  assert.equal(SG.APROBADA, true);
+  for (const id of ['nauseas', 'vomito', 'diarrea', 'estrenimiento', 'agriera', 'cabeza', 'mareo', 'cansancio', 'piel', 'cabello']) assert.ok(SG.byId[id], id);
+  assert.deepEqual(SG.GUIA.map(g => g.id), ['que_hace', 'comer', 'musculos', 'urgencias', 'cita', 'medico']);
+  assert.equal(SG.GUIA.find(g => g.id === 'urgencias').items.length, 5);
+  const t = await boot(); const c = await t.patient('guia@x.co');
+  const r = await t.call('GET', '/api/sintomas', null, c);
+  assert.equal(r.d.guia.length, 6); t.close();
 });
