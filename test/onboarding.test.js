@@ -49,7 +49,7 @@ test('ingreso: pasos en orden, consentimientos obligatorios y registrados solos'
   assert.equal((await ok(a, c, 1, {}, ['inf'])).status, 400, 'no se puede saltar pasos');
   assert.equal((await ok(a, c, 0, {}, [])).status, 400, 'sin aceptar la política no avanza');
   const r = await ok(a, c, 0, {}, ['datos']);
-  assert.equal(r.status, 200); assert.equal(r.d.consents[0].kind, 'datos'); assert.equal(r.d.consents[0].version, '0.1');
+  assert.equal(r.status, 200); assert.equal(r.d.consents[0].kind, 'datos'); assert.equal(r.d.consents[0].version, '1.0');
   assert.equal((await ok(a, c, 1, {}, ['inf'])).status, 200);
   // datos: canal obligatorio, campos obligatorios, consentimiento de notificaciones
   assert.equal((await ok(a, c, 2, { nombre: 'Ana Pérez', doc: '123', cel: '3001112233' }, ['notif'])).status, 400, 'falta canal');
