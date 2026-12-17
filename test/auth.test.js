@@ -148,3 +148,13 @@ test('paciente: crea contraseña tras el primer código y luego entra con ella; 
   assert.equal((await a.call('POST', '/api/auth/patient/login', { email: 'doc@metavyx.co', password: 'una-clave-larga-y-segura-1' })).status, 401);
   a.close();
 });
+
+test('paciente nuevo: se registra solo con correo y contraseña, y luego entra con ella', async () => {
+  const a = await boot();
+  const r = await a.call('POST', '/api/auth/patient/register', { email: 'nuevo@ejemplo.com', password: 'gato azul bogota' });
+  assert.equal(r.status, 200);
+  assert.equal((await a.call('POST', '/api/auth/patient/register', { email: 'nuevo@ejemplo.com', password: 'gato azul bogota' })).status, 409);
+  assert.equal((await a.call('POST', '/api/auth/patient/register', { email: 'otro@ejemplo.com', password: '123' })).status, 400);
+  assert.equal((await a.call('POST', '/api/auth/patient/login', { email: 'nuevo@ejemplo.com', password: 'gato azul bogota' })).status, 200);
+  a.close();
+});

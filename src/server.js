@@ -279,6 +279,16 @@ function createApp(o = {}) {
       if (u.role !== 'paciente' || !u.active) return json(res, 401, { error: 'Código inválido o vencido' });
       startSession(u, ip, res); audit(u.id, 'login_ok', email, ip); return json(res, 200, { ok: true, user: { role: u.role, email }, has_password: !!u.pw_hash });
     }
+    if (m === 'POST' && p === '/api/auth/patient/register') { // cuenta nueva: solo correo y contraseña (si el correo ya existe, se entra o se recupera con código)
+      const email = normEmail(b.email); if (!email) return json(res, 400, { error: 'Correo no válido' });
+      if (!hit('reg:' + ip, 10, 36e5)) return json(res, 429, { error: 'Demasiados intentos. Espera unos minutos.' });
+      const bad = weakPw(String(b.password || ''), { email }); if (bad) return json(res, 400, { error: bad });
+      if (get('select 1 x from users where email=?', email)) return json(res, 409, { error: 'Ese correo ya tiene cuenta. Entra con tu contraseña o usa «Olvidé mi contraseña».' });
+      run('insert into users(role,email,pw_hash,created_at) values(?,?,?,?)', 'paciente', email, await S.hashPw(String(b.password)), now());
+      const u = get('select * from users where email=?', email); audit(u.id, 'patient_created', email, ip, { clave: true });
+      startSession(u, ip, res); audit(u.id, 'login_ok', email, ip, { clave: true });
+      return json(res, 200, { ok: true, user: { role: u.role, email } });
+    }
     if (m === 'POST' && p === '/api/auth/patient/login') { // entrar con correo y contraseña (la que el paciente creó tras su primer código)
       const email = normEmail(b.email);
       if (!hit('pl:' + ip, 20, 6e5)) return json(res, 429, { error: 'Demasiados intentos. Espera unos minutos.' });
